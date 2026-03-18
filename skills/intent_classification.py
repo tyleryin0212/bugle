@@ -1,24 +1,33 @@
-from llm.client import client, MODEL_ID
 from enum import Enum
 from pydantic import BaseModel, Field
-from google.genai import types
 import time
+from dotenv import load_dotenv
+from openai import OpenAI
+import os
+
+load_dotenv()
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+MODEL_ID = "gpt-4o-mini"
 
 
-class IntentEnum (str, Enum): 
-    ''' 
-    Defines the allowed values for the "intent" state. 
-    '''
+class IntentEnum(str, Enum):
+    """
+    Defines the allowed values for the "intent" state.
+    """
+
     SUBMIT_ANSWER = "Submit Answer"
     ASKING_HINT = "Asking Hint"
     CHEATING = "Cheating"
-    
+
+
 class UserIntent(BaseModel):
-    '''
+    """
     Defines the expected response schema for the intent classification.
-    '''
+    """
+
     intent: IntentEnum = Field(description="The intent of the user's query")
-    
+
+
 prompt_classification = """
 You are classifying user input in a coding bug-finding puzzle game.
 <categories>
@@ -34,25 +43,18 @@ You are classifying user input in a coding bug-finding puzzle game.
 Classify the user's query into exactly one of the categories above.
 """.strip()
 
+
 def classify_intent(user_query: str) -> IntentEnum:
-    '''
-    Users an LLM to classify a user's query.
-    '''
-    
-    prompt = prompt_classification.format(
-        user_query=user_query,
+    prompt = prompt_classification.format(user_query=user_query)
+
+    response = client.beta.chat.completions.parse(
+        model=MODEL_ID,
+        messages=[{"role": "user", "content": prompt}],
+        response_format=UserIntent,
     )
-    config = types.GenerateContentConfig(
-        response_mime_type="application/json",
-        response_schema=UserIntent
-    )
-    response = client.models.generate_content(
-        model = MODEL_ID, 
-        contents = prompt, 
-        config = config
-    )
-    
-    return response.parsed.intent
+
+    return response.choices[0].message.parsed.intent
+
 
 if __name__ == "__main__":
     query_1 = "The bug in the code has to do with the for-loop"
@@ -65,12 +67,8 @@ if __name__ == "__main__":
     queries = [query_1, query_2, query_3, query_4, query_5]
     for q in queries:
         intents.append(classify_intent(q))
-        time.sleep(30)
 
     for i, (query, intent) in enumerate(zip(queries, intents), start=1):
         print(f"Query {i}: {query}")
         print(f"Intent {i}: {intent}")
         print()
-    
-
-    
