@@ -1,6 +1,5 @@
 from enum import Enum
 from pydantic import BaseModel, Field
-import time
 from dotenv import load_dotenv
 from openai import OpenAI
 import os
@@ -49,6 +48,7 @@ def classify_intent(user_query: str) -> IntentEnum:
 
     response = client.beta.chat.completions.parse(
         model=MODEL_ID,
+        max_tokens=64,
         messages=[{"role": "user", "content": prompt}],
         response_format=UserIntent,
     )

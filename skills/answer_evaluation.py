@@ -88,6 +88,7 @@ def evaluate_answer(
 
     response = client.beta.chat.completions.parse(
         model=MODEL_ID,
+        max_tokens=256,
         messages=[{"role": "user", "content": prompt}],
         response_format=HintEvaluation,
     )
