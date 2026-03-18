@@ -13,11 +13,9 @@ class SummaryResult(BaseModel):
     Defines the expected response schema for the hint-based answer evaluation.
     """
 
-    hint: str = Field(
-        description="The selected hint string, or 'max' if the user's answer is correct"
-    )
-    rationale: str = Field(
-        description="Explanation of why the user's attempt is on the right track or why it is correct"
+    pathway: list[int]
+    feedback: str = Field(
+        description="Personalized feedback on the player's journey and what they understood or missed"
     )
 
 
@@ -33,7 +31,7 @@ You are summarizing a player's performance in a coding bug-finding puzzle game.
 </correct_answer>
 
 <all_hints>
-{all_hints
+{all_hints}
 </all_hints>
 
 <unlocked_hint_pathway>
@@ -97,9 +95,8 @@ def generate_summary(
         response_format=SummaryResult,
     )
 
-    result = response.choices[0].message.parsed
-    result.pathway = unlocked_pathway  # always use ground truth, not LLM-generated
-    return result
+    feedback = response.choices[0].message.parsed.feedback
+    return SummaryResult(pathway=unlocked_pathway, feedback=feedback)
 
 
 if __name__ == "__main__":
