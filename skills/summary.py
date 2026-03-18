@@ -20,7 +20,7 @@ class SummaryResult(BaseModel):
 
 
 prompt_summary = """
-You are summarizing a player's performance in a coding bug-finding puzzle game.
+You are summarizing a player's performance in a coding bug-finding or system design puzzle game.
 
 <question>
 {question}

@@ -25,7 +25,7 @@ class AnswerEvaluation(BaseModel):
 
 
 prompt_evaluation = """
-You are evaluating a user's answer attempt in a coding bug-finding puzzle game.
+You are evaluating a user's answer attempt in a coding bug-finding or system design puzzle game.
 
 <question>
 {question}
