@@ -8,7 +8,7 @@ client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 MODEL_ID = "gpt-4o-mini"
 
 
-class HintEvaluation(BaseModel):
+class AnswerEvaluation(BaseModel):
     """
     Defines the expected response schema for the hint-based answer evaluation.
     """
@@ -63,7 +63,7 @@ Consider:
 
 def evaluate_answer(
     question: str, user_attempt: str, answer_key: str, hints: list[str]
-) -> HintEvaluation:
+) -> AnswerEvaluation:
     """
     Evaluate a user's answer attempt against the correct answer and available hints.
 
@@ -90,7 +90,7 @@ def evaluate_answer(
         model=MODEL_ID,
         max_tokens=256,
         messages=[{"role": "user", "content": prompt}],
-        response_format=HintEvaluation,
+        response_format=AnswerEvaluation,
     )
 
     return response.choices[0].message.parsed
