@@ -41,18 +41,24 @@ def process_turn(session: GameSession, user_input: str) -> str | SummaryResult:
         session.attempts += 1
         evaluation = evaluate_answer(q.body, user_input, q.answer_key, q.hints)
 
+        if evaluation.hint != "max":
+            # Strip any "N. " prefix the LLM may have added
+            clean_hint = (
+                evaluation.hint.split(". ", 1)[-1]
+                if ". " in evaluation.hint
+                else evaluation.hint
+            )
+            matched_idx = next(
+                (i for i, h in enumerate(q.hints) if h == clean_hint), None
+            )
+            if matched_idx is not None:
+                session.unlocked_pathway.append(matched_idx)
+
         if evaluation.status == "solved":
             session.solved = True
             return generate_summary(
                 q.body, q.answer_key, q.hints, session.unlocked_pathway, session.solved
             )
-
-        if evaluation.hint != "max":
-            matched_idx = next(
-                (i for i, h in enumerate(q.hints) if h == evaluation.hint), None
-            )
-            if matched_idx is not None and matched_idx not in session.unlocked_pathway:
-                session.unlocked_pathway.append(matched_idx)
 
         attempts_left = session.max_attempts - session.attempts
         if attempts_left == 0:
@@ -83,7 +89,7 @@ def is_palindrome(s: str) -> bool:
 
     return True
 """,
-        answer_key="The bug is that 'right' is initialized to len(s) instead of len(s) - 1, causing an IndexError because string indices are 0-based.",
+        answer_key="right should be initialized to len(s) - 1, not len(s)",
         hints=[
             "Think about how Python indexes strings and where the valid index range ends",
             "Look at how 'right' is initialized relative to the length of the string",

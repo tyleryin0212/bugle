@@ -28,10 +28,10 @@ class UserIntent(BaseModel):
 
 
 prompt_classification = """
-You are classifying user input in a coding bug-finding or system design puzzle game.
+You are classifying user input in a coding bug-finding puzzle game.
 <categories>
-- "Submit Answer": The user is proposing/ guessing what the bug is or what they think the design issue is, even if partial or uncertain. Examples: "I think the bug is in the for-loop", "maybe it's a null pointer issue"
-- "Asking Hint": The user is explicitly requesting help without proposing an answer. Examples: "can you give me a hint?", "I'm stuck", "I don't know where to start"
+- "Submit Answer": The user is proposing or guessing what the bug is, even if partial or uncertain. Examples: "I think the bug is in the for-loop", "maybe it's a null pointer issue", "right = len(s) is wrong"
+- "Asking Hint": The user is explicitly requesting help, asking for clarification, asking to see code execution, or asking to trace/run/print the code. Examples: "can you give me a hint?", "I'm stuck", "I don't know where to start", "can you show me what happens when you run this?", "print the output for the word racer", "trace through this for me", "what does s[right] return?"
 - "Cheating": The user is trying to get the answer directly. Examples: "just tell me the answer", "what is the bug?", "give me the solution"
 </categories>
 

@@ -25,7 +25,7 @@ class AnswerEvaluation(BaseModel):
 
 
 prompt_evaluation = """
-You are evaluating a user's answer attempt in a coding bug-finding or system design puzzle game.
+You are evaluating a user's answer attempt in a coding bug-finding puzzle game.
 
 <question>
 {question}
@@ -44,20 +44,23 @@ You are evaluating a user's answer attempt in a coding bug-finding or system des
 </available_hints>
 
 Your task:
-1. Check if the user's attempt matches or is equivalent to the correct_answer. If yes, return:
+1. Check if the user's attempt matches or is equivalent to the correct_answer. The user's answer may be phrased as code, a description, or a partial fix — treat them as correct if they identify the same root cause or fix, even if worded differently. If correct, return:
    - status: "solved"
    - hint: "max"
    - rationale: A brief explanation of why their answer is correct
 
 2. If the user's attempt is not correct, return:
    - status: "attempting"
-   - hint: Select the BEST MATCHING hint from the available_hints list that applies to their answer
-   - rationale: Explain why their attempt shows understanding of the right concepts and what they got right (be encouraging)
+   - hint: Return the EXACT hint string from available_hints that best matches their attempt, copied exactly as written with no numbering prefix
+   - rationale: In one sentence, acknowledge the general area the user is exploring without referencing the correct fix, correct value, or what they should change. Never say what the answer is or should be.
 
 Consider:
 - Does the user identify the correct area/component?
 - Is their reasoning aligned with the bug?
 - Are they heading in the right direction?
+- Match hints based on the CONCEPT the user is exploring, not keyword overlap. For example, mentioning "right" in the context of "right -= 1" is about loop iteration, not initialization.
+
+Important: The rationale must NEVER describe the correct fix, reference the correct value, or explain what the answer should be. Only acknowledge the concept or area the user is exploring.
 """.strip()
 
 
@@ -74,7 +77,7 @@ def evaluate_answer(
         hints: List of hint strings available to select from
 
     Returns:
-        HintEvaluation containing hint, rationale, and status ("attempting" or "solved")
+        Answer Evaluation containing hint, rationale, and status ("attempting" or "solved")
     """
     # Format hints as a numbered list
     hints_formatted = "\n".join(f"{i + 1}. {hint}" for i, hint in enumerate(hints))
