@@ -1,4 +1,6 @@
 import uuid
+
+from puzzle.models import Difficulty
 from .models import SessionState, Message
 from typing import Final
 
@@ -8,10 +10,11 @@ class SessionService:
     def __init__(self):
         self._sessions: dict[str, SessionState] = {}
 
-    def create_session(self, puzzle_id: str) -> SessionState:
+    def create_session(self, puzzle_id: str, mode: Difficulty) -> SessionState:
         session = SessionState(
             session_id=str(uuid.uuid4()),
             puzzle_id=puzzle_id,
+            mode = mode,
         )
         self._sessions[session.session_id] = session
         return session
@@ -65,6 +68,13 @@ class SessionService:
         session = self.get_session(session_id)
         session.status = "expired"
         self._sessions[session_id] = session
+        return session
+
+    def reveal_hint(self, session_id: str, hint_index: int) -> SessionState:
+        session = self.get_session(session_id)
+        if hint_index not in session.revealed_hints:
+            session.revealed_hints.append(hint_index)
+            self._sessions[session_id] = session
         return session
 
     def has_remaining_prompts(self, session_id: str, max_prompts: int = _PROMPT_LIMIT) -> bool:

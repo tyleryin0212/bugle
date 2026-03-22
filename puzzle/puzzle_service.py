@@ -1,45 +1,31 @@
-from .models import Puzzle
+import json
+import datetime
+from pathlib import Path
+from .models import Puzzle, Difficulty
+
+
+_DATA_PATH = Path(__file__).parent.parent / "data" / "puzzles.json"
 
 
 class PuzzleService:
 
     def __init__(self):
-        self._puzzles = self._load_mock_puzzles()
+        self._puzzles = self._load_puzzles()
 
-    def get_today_puzzle(self) -> Puzzle:
-        # MVP: just return the first one
-        return self._puzzles[0]
+    def get_today_puzzle(self, mode: Difficulty = "easy") -> Puzzle:
+        pool = [p for p in self._puzzles if p.difficulty == mode]
+        if not pool:
+            raise ValueError(f"No puzzles found for difficulty: {mode}")
+        day_of_year = datetime.date.today().timetuple().tm_yday
+        return pool[day_of_year % len(pool)]
 
-    # for future usage, session recovery, etc.
     def get_puzzle_by_id(self, puzzle_id: str) -> Puzzle:
         for p in self._puzzles:
             if p.id == puzzle_id:
                 return p
         raise ValueError("Puzzle not found")
 
-    def _load_mock_puzzles(self):
-        return [
-            Puzzle(
-                id="p1",
-                title="N+1 Query Problem",
-                description="Checkout latency increased significantly after a release.",
-                code_snippet="""
-for user in users:
-    orders = db.query("SELECT * FROM orders WHERE user_id = ?", user.id)
-""",
-                canonical_answer="This is an N+1 query problem caused by repeated database calls inside a loop.",
-                accepted_answers=[
-                    "n+1 query",
-                    "too many queries in loop",
-                    "database call inside loop"
-                ],
-                hints=[
-                    "Focus on how many database queries are executed.",
-                    "Look at what happens inside the loop.",
-                    "This is a classic ORM performance issue."
-                ],
-                difficulty="easy",
-                language="python",
-                tags=["database", "performance"]
-            )
-        ]
+    def _load_puzzles(self) -> list[Puzzle]:
+        with open(_DATA_PATH, "r") as f:
+            data = json.load(f)
+        return [Puzzle(**item) for item in data]
