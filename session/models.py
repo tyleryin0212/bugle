@@ -18,3 +18,4 @@ class SessionState(BaseModel):
     messages: List[Message] = Field(default_factory=list)
     final_score: int | None = None
     mode: Difficulty
+    revealed_hints: List[int] = Field(default_factory=list)
