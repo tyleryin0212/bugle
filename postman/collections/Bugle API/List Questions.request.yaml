@@ -1,0 +1,9 @@
+$kind: http-request
+name: List Questions
+method: GET
+url: '{{baseUrl}}/api/questions'
+order: 1000
+queryParams:
+  - key: difficulty
+    value: easy
+    description: 'Required. Must be "easy" or "hard".'

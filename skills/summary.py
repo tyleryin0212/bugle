@@ -1,11 +1,5 @@
 from pydantic import BaseModel, Field
-from dotenv import load_dotenv
-from openai import OpenAI
-import os
-
-load_dotenv()
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-MODEL_ID = "gpt-4o-mini"
+from llm.client import client, MODEL_ID
 
 
 class SummaryResult(BaseModel):
@@ -43,11 +37,13 @@ You are summarizing a player's performance in a coding bug-finding or system des
 </solved>
 
 Your task:
-1. Review the player's hint pathway- the ordered sequence of hints they unlocked. 
-2. Write personalized feedback that: 
-- If solved: Celebrates their success and highlihts how their pathway led them to the answer.
-- If not solved: Explain where they got stuck based on their highest hint unlocked, what concepts they were close to understanding, and how the remaining hints would have guided them to the answer.
-3. Keep the tone encouraging and educational.
+Write a SHORT summary of the player's journey in 3-4 sentences max. Do NOT reveal or restate the answer (it is shown separately).
+
+- Review which hints they unlocked and in what order.
+- If solved: Briefly note how their path led to the answer.
+- If not solved: Explain where they got stuck and what concept they were missing.
+- Keep the tone encouraging and educational.
+- Do NOT use markdown, headers, or bullet points — just plain prose.
 """.strip()
 
 
@@ -90,7 +86,7 @@ def generate_summary(
 
     response = client.beta.chat.completions.parse(
         model=MODEL_ID,
-        max_tokens=256,
+        max_tokens=200,
         messages=[{"role": "user", "content": prompt}],
         response_format=SummaryResult,
     )

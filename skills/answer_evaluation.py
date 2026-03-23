@@ -1,11 +1,5 @@
 from pydantic import BaseModel, Field
-from dotenv import load_dotenv
-from openai import OpenAI
-import os
-
-load_dotenv()
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-MODEL_ID = "gpt-4o-mini"
+from llm.client import client, MODEL_ID
 
 
 class AnswerEvaluation(BaseModel):
@@ -13,8 +7,8 @@ class AnswerEvaluation(BaseModel):
     Defines the expected response schema for the hint-based answer evaluation.
     """
 
-    hint: str = Field(
-        description="The selected hint string, or 'max' if the user's answer is correct"
+    hint_index: int = Field(
+        description="0-based index of the best matching hint from available_hints, or -1 if the user's answer is correct"
     )
     rationale: str = Field(
         description="Explanation of why the user's attempt is on the right track or why it is correct"
@@ -25,7 +19,7 @@ class AnswerEvaluation(BaseModel):
 
 
 prompt_evaluation = """
-You are evaluating a user's answer attempt in a coding bug-finding puzzle game.
+You are evaluating a user's answer attempt in a bug-finding puzzle game. The puzzle may involve code in any language or a system-design / architectural problem.
 
 <question>
 {question}
@@ -44,18 +38,18 @@ You are evaluating a user's answer attempt in a coding bug-finding puzzle game.
 </available_hints>
 
 Your task:
-1. Check if the user's attempt matches or is equivalent to the correct_answer. The user's answer may be phrased as code, a description, or a partial fix — treat them as correct if they identify the same root cause or fix, even if worded differently. If correct, return:
+1. Check if the user's attempt matches or is equivalent to the correct_answer. The user's answer may be phrased as code, a description, a partial fix, or use terminology from a different programming language — treat them as correct if they identify the same root cause or fix, even if worded differently. Language-agnostic equivalents count as correct (e.g., Integer.MIN_VALUE, float('-inf'), -Infinity, and "negative infinity" all express the same concept). If correct, return:
    - status: "solved"
-   - hint: "max"
+   - hint_index: -1
    - rationale: A brief explanation of why their answer is correct
 
 2. If the user's attempt is not correct, return:
    - status: "attempting"
-   - hint: Return the EXACT hint string from available_hints that best matches their attempt, copied exactly as written with no numbering prefix
+   - hint_index: The 0-based index of the best matching hint from available_hints
    - rationale: In one sentence, acknowledge the general area the user is exploring without referencing the correct fix, correct value, or what they should change. Never say what the answer is or should be.
 
 Consider:
-- Does the user identify the correct area/component?
+- Does the user identify the correct root cause, regardless of the specific syntax or language they use?
 - Is their reasoning aligned with the bug?
 - Are they heading in the right direction?
 - Match hints based on the CONCEPT the user is exploring, not keyword overlap. For example, mentioning "right" in the context of "right -= 1" is about loop iteration, not initialization.
@@ -77,10 +71,9 @@ def evaluate_answer(
         hints: List of hint strings available to select from
 
     Returns:
-        Answer Evaluation containing hint, rationale, and status ("attempting" or "solved")
+        AnswerEvaluation containing hint_index, rationale, and status ("attempting" or "solved")
     """
-    # Format hints as a numbered list
-    hints_formatted = "\n".join(f"{i + 1}. {hint}" for i, hint in enumerate(hints))
+    hints_formatted = "\n".join(f"{i}. {hint}" for i, hint in enumerate(hints))
 
     prompt = prompt_evaluation.format(
         question=question,
@@ -124,7 +117,7 @@ if __name__ == "__main__":
 
     for i, (attempt, evaluation) in enumerate(zip(attempts, evaluations), start=1):
         print(f"Attempt {i}: {attempt}")
-        print(f"  Hint: {evaluation.hint}")
+        print(f"  Hint index: {evaluation.hint_index}")
         print(f"  Rationale: {evaluation.rationale}")
         print(f"  Status: {evaluation.status}")
         print()

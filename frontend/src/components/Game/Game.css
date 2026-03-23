@@ -1,0 +1,84 @@
+.game {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 10px;
+  padding: 16px;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.game-top {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 12px;
+  flex: 1.6;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.game-top > * {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.game-middle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+  flex-shrink: 0;
+}
+
+.game-attempts {
+  font-size: 13px;
+  color: var(--text-secondary);
+  letter-spacing: 0.3px;
+}
+
+.game-bottom {
+  flex: 0.8;
+  min-height: 140px;
+  max-height: 220px;
+  display: flex;
+  flex-direction: column;
+}
+
+.game-bottom > * {
+  flex: 1;
+}
+
+/* ── Mobile ────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .game {
+    padding: 10px;
+    gap: 8px;
+    height: auto;
+    min-height: 100%;
+  }
+
+  .game-top {
+    grid-template-columns: 1fr;
+    flex: none;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .game-top > * {
+    overflow-y: visible;
+    max-height: 40vh;
+    overflow-y: auto;
+  }
+
+  .game-middle {
+    padding: 6px 0;
+  }
+
+  .game-bottom {
+    flex: none;
+    min-height: 160px;
+    max-height: none;
+    height: 200px;
+  }
+}

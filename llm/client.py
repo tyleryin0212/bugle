@@ -1,6 +1,8 @@
 from dotenv import load_dotenv
+from openai import OpenAI
+import os
+
 load_dotenv()
 
-from google import genai
-client = genai.Client()
-MODEL_ID = "gemini-2.0-flash"
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+MODEL_ID = "gpt-4o-mini"

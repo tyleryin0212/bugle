@@ -1,0 +1,14 @@
+$kind: http-request
+name: Submit Turn
+method: POST
+url: '{{baseUrl}}/api/sessions/{{sessionId}}/turn'
+order: 5000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "input": "hint"
+    }

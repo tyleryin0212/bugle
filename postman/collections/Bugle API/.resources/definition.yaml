@@ -1,0 +1,3 @@
+$kind: collection
+name: Bugle API
+description: 'API collection for Bugle — an AI-powered daily debugging puzzle platform. The server runs on Flask at localhost:5000. All routes are prefixed with /api.'

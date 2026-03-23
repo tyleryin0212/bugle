@@ -1,0 +1,5 @@
+$kind: http-request
+name: Get Session
+method: GET
+url: '{{baseUrl}}/api/sessions/{{sessionId}}'
+order: 4000

@@ -12,13 +12,15 @@ def get_next_hint(hints: list[str], unlocked_hints: list[int]) -> str:
     if not unlocked_hints:
         return (hints[0], 0)
 
-    next_hint_index = max(unlocked_hints) + 1
+    # Find the lowest-index hint not yet unlocked (fills gaps instead of
+    # skipping everything below the highest unlock).
+    for i in range(len(hints)):
+        if i not in unlocked_hints:
+            return (hints[i], i)
 
-    if next_hint_index >= len(hints):
-        last_index = len(hints) - 1
-        return (hints[last_index], last_index)
-
-    return (hints[next_hint_index], next_hint_index)
+    # All hints already unlocked — return the last one again.
+    last_index = len(hints) - 1
+    return (hints[last_index], last_index)
 
 
 if __name__ == "__main__":

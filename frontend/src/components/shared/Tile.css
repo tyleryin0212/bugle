@@ -1,0 +1,36 @@
+.tile {
+  width: 52px;
+  height: 52px;
+  perspective: 600px;
+}
+
+.tile-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.6s ease;
+  transform-style: preserve-3d;
+}
+
+.tile-inner.flipped {
+  transform: rotateX(180deg);
+}
+
+.tile-front,
+.tile-back {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  border-radius: 6px;
+  border: 2px solid var(--border-color);
+}
+
+.tile-front {
+  background: var(--bg-tertiary);
+}
+
+.tile-back {
+  transform: rotateX(180deg);
+  border-color: transparent;
+}

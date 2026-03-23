@@ -1,0 +1,224 @@
+.lobby {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 40px 20px;
+  gap: 28px;
+}
+
+.lobby-header {
+  text-align: center;
+}
+
+.lobby-title {
+  font-size: 48px;
+  font-weight: 800;
+  letter-spacing: 12px;
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.lobby-subtitle {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+  letter-spacing: 1px;
+}
+
+.lobby-error {
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.lobby-loading {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* Difficulty toggle */
+.lobby-toggle {
+  display: flex;
+  gap: 12px;
+}
+
+.toggle-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 32px;
+  border: 2px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.toggle-btn--active {
+  border-color: var(--accent-green);
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+.toggle-detail {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.3px;
+}
+
+/* Preview card */
+.lobby-preview {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 24px;
+  max-width: 500px;
+  width: 100%;
+  text-align: center;
+}
+
+.preview-title {
+  margin: 0 0 10px;
+  font-size: 20px;
+  color: var(--text-primary);
+}
+
+.preview-meta {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.preview-tag {
+  background: var(--bg-tertiary);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.preview-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+/* Nickname form */
+.nick-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 300px;
+  width: 100%;
+}
+
+.nick-label {
+  font-size: 14px;
+  color: var(--text-secondary);
+  letter-spacing: 0.5px;
+}
+
+.nick-input {
+  width: 100%;
+  padding: 12px 16px;
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 16px;
+  text-align: center;
+  outline: none;
+  font-family: var(--font-sans);
+}
+
+.nick-input:focus {
+  border-color: var(--accent-green);
+}
+
+/* Medal collection */
+.lobby-medals {
+  text-align: center;
+}
+
+.lobby-medals-label {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-secondary);
+}
+
+.lobby-medals-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lobby-medal {
+  font-size: 28px;
+  cursor: default;
+  transition: transform 0.15s;
+}
+
+.lobby-medal:hover {
+  transform: scale(1.2);
+}
+
+/* Play button */
+.lobby-play-btn {
+  padding: 14px 48px;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent-green);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  letter-spacing: 1px;
+  transition: opacity 0.2s;
+}
+
+.lobby-play-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.lobby-play-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+/* ── Mobile ────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .lobby {
+    padding: 24px 16px;
+    gap: 20px;
+  }
+
+  .lobby-title {
+    font-size: 32px;
+    letter-spacing: 8px;
+  }
+
+  .toggle-btn {
+    padding: 12px 20px;
+    font-size: 15px;
+  }
+
+  .lobby-preview {
+    padding: 16px;
+  }
+
+  .preview-title {
+    font-size: 17px;
+  }
+}

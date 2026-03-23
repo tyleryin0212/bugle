@@ -1,0 +1,14 @@
+$kind: http-request
+name: Create Session
+method: POST
+url: '{{baseUrl}}/api/sessions'
+order: 3000
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "question_id": "easy_001"
+    }

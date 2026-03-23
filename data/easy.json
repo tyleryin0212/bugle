@@ -1,0 +1,247 @@
+[
+  {
+    "id": "easy_001",
+    "difficulty": "easy",
+    "type": "code",
+    "language": "python",
+    "title": "The Off-By-One Palindrome",
+    "body": "A function that checks whether a string is a palindrome crashes with an IndexError on every input. The logic looks correct at first glance.",
+    "code_snippet": "def is_palindrome(s: str) -> bool:\n    left = 0\n    right = len(s)\n\n    while left < right:\n        if s[left] != s[right]:\n            return False\n        left += 1\n        right -= 1\n\n    return True",
+    "diagram": null,
+    "answer_key": "right should be initialized to len(s) - 1, not len(s)",
+    "accepted_answers": [
+      "right should be len(s) - 1",
+      "off by one in right initialization",
+      "right is initialized to len(s) which is out of bounds",
+      "index out of bounds because right equals length not length minus one"
+    ],
+    "hints": [
+      "The bug is related to how the loop increments or decrements its pointers",
+      "The bug is related to how one of the pointer variables is initialized before the loop starts",
+      "The bug causes Python to access an index that does not exist in the string",
+      "The fix involves changing a single value on the line where right is assigned"
+    ],
+    "tags": ["off-by-one", "string", "indexing"]
+  },
+  {
+    "id": "easy_002",
+    "difficulty": "easy",
+    "type": "code",
+    "language": "python",
+    "title": "The Negative Maximum",
+    "body": "A function that finds the maximum value in a list returns wrong results for lists containing only negative numbers.",
+    "code_snippet": "def find_max(nums: list[int]) -> int:\n    max_val = 0\n\n    for num in nums:\n        if num > max_val:\n            max_val = num\n\n    return max_val",
+    "diagram": null,
+    "answer_key": "max_val should be initialized to float('-inf') or nums[0], not 0, so it works correctly with all-negative lists",
+    "accepted_answers": [
+      "max_val initialized to 0 instead of negative infinity",
+      "initialization assumes max is at least 0",
+      "should initialize to float('-inf') or nums[0]",
+      "wrong initial value for max_val"
+    ],
+    "hints": [
+      "The bug only appears with a specific category of input values",
+      "Think about what happens when every number in the list is negative",
+      "The initial value of max_val determines what gets compared on the first iteration",
+      "What value should max_val start at so that any number in the list — no matter how small — can beat it on the first comparison?"
+    ],
+    "tags": ["initialization", "edge-case", "comparison"]
+  },
+  {
+    "id": "easy_003",
+    "difficulty": "easy",
+    "type": "code",
+    "language": "python",
+    "title": "The Infinite Recursion",
+    "body": "A recursive factorial function causes a RecursionError on every input including 0 and 1.",
+    "code_snippet": "def factorial(n: int) -> int:\n    if n == 0:\n        return 1\n\n    return n * factorial(n)",
+    "diagram": null,
+    "answer_key": "The recursive call should be factorial(n - 1), not factorial(n), otherwise it recurses infinitely",
+    "accepted_answers": [
+      "recursive call should be factorial(n - 1)",
+      "n never decrements so base case is never reached",
+      "infinite recursion because argument never changes",
+      "should pass n minus 1 to recursive call"
+    ],
+    "hints": [
+      "The bug is inside the recursive call at the bottom of the function",
+      "A correct recursive function must make progress toward the base case on each call",
+      "Think about what argument is passed to the recursive call and whether it ever reaches 0",
+      "Compare the argument passed to the recursive call with the value needed to eventually reach the base case"
+    ],
+    "tags": ["recursion", "infinite-loop", "base-case"]
+  },
+  {
+    "id": "easy_004",
+    "difficulty": "easy",
+    "type": "code",
+    "language": "python",
+    "title": "The Wrong Temperature Formula",
+    "body": "A temperature converter produces correct results for celsius_to_fahrenheit but wrong results for fahrenheit_to_celsius. Converting 212°F should return 100°C but returns a different value.",
+    "code_snippet": "def celsius_to_fahrenheit(celsius: float) -> float:\n    return celsius * 9 / 5 + 32\n\ndef fahrenheit_to_celsius(fahrenheit: float) -> float:\n    return fahrenheit - 32 * 9 / 5",
+    "diagram": null,
+    "answer_key": "fahrenheit_to_celsius has incorrect operator precedence — it should be (fahrenheit - 32) * 9 / 5, but the subtraction of 32 happens after multiplication due to missing parentheses",
+    "accepted_answers": [
+      "missing parentheses around fahrenheit minus 32",
+      "operator precedence bug",
+      "multiplication happens before subtraction",
+      "should be (fahrenheit - 32) * 9 / 5"
+    ],
+    "hints": [
+      "One of the two functions has a bug — test both with a known value like 212",
+      "The bug is related to the order in which arithmetic operations are evaluated",
+      "Python follows standard operator precedence — multiplication happens before subtraction unless parentheses are used",
+      "Which arithmetic operation needs to happen first in the conversion formula, and does Python's default evaluation order guarantee that?"
+    ],
+    "tags": ["operator-precedence", "arithmetic", "parentheses"]
+  },
+  {
+    "id": "easy_005",
+    "difficulty": "easy",
+    "type": "code",
+    "language": "java",
+    "title": "The Invisible Line Break",
+    "body": "A CSV parsing library reports incorrect line numbers when reading files saved on Windows. The reported line count is exactly double what it should be.",
+    "code_snippet": "if (current == '\\r' || (current == '\\n' && lastChar != '\\r')) {\n    lineCounter++;\n}",
+    "diagram": null,
+    "answer_key": "The condition increments lineCounter for both \\r and \\n on Windows line endings (\\r\\n), counting each Windows line as two lines. The fix is to only increment on \\n.",
+    "accepted_answers": [
+      "counts \\r and \\n separately",
+      "double counts windows line endings",
+      "\\r\\n counted twice",
+      "increments for both carriage return and newline",
+      "should only increment on newline not carriage return"
+    ],
+    "hints": [
+      "Think about how different operating systems represent a new line",
+      "Windows uses a two-character sequence to end a line — what happens if you count each character separately?",
+      "The condition triggers for \\r, and then triggers again for the \\n that immediately follows it in a Windows file",
+      "The fix is to remove one of the two trigger conditions"
+    ],
+    "tags": ["off-by-one", "string-parsing", "line-endings"]
+  },
+  {
+    "id": "easy_006",
+    "difficulty": "easy",
+    "type": "code",
+    "language": "java",
+    "title": "The Backwards Collection",
+    "body": "A utility method named removeAll() is supposed to remove elements from a collection. However in production it keeps the matching elements and removes everything else.",
+    "code_snippet": "public static Collection removeAll(Collection collection, Collection remove) {\n    return ListUtils.retainAll(collection, remove);\n}",
+    "diagram": null,
+    "answer_key": "The method calls ListUtils.retainAll() but should call ListUtils.removeAll(). The implementation does the exact opposite of what the method name promises.",
+    "accepted_answers": [
+      "calls wrong method",
+      "should call removeAll not retainAll",
+      "semantically inverted",
+      "calls retainAll instead of removeAll",
+      "wrong method name used"
+    ],
+    "hints": [
+      "Read the method name carefully, then read what it actually calls",
+      "ListUtils has two relevant methods: removeAll and retainAll — what is the difference?",
+      "retainAll keeps elements that match, removeAll removes elements that match — which one does this method use?",
+      "The fix is a single word change in the method body"
+    ],
+    "tags": ["wrong-method", "collections", "semantic-error"]
+  },
+  {
+    "id": "easy_007",
+    "difficulty": "easy",
+    "type": "code",
+    "language": "java",
+    "title": "The Header That Returns Null",
+    "body": "A CSV parser's getHeaderMap() method returns null when no headers are defined. Callers expect an empty map and crash with a NullPointerException downstream.",
+    "code_snippet": "public Map<String, Integer> getHeaderMap() {\n    return this.headerMap == null ? null : new LinkedHashMap<>(this.headerMap);\n}",
+    "diagram": null,
+    "answer_key": "The method returns null when headerMap is null but callers expect an empty map. The fix is to return Collections.emptyMap() or a new empty LinkedHashMap instead of null.",
+    "accepted_answers": [
+      "returns null instead of empty map",
+      "null propagated to caller",
+      "should return empty map not null",
+      "null guard returns null instead of empty collection",
+      "callers expect empty map not null"
+    ],
+    "hints": [
+      "What is the difference between returning null and returning an empty map to callers?",
+      "If a caller does getHeaderMap().size(), what happens when the method returns null?",
+      "Is it better for a collection accessor method to return null or an empty collection when there is no data?",
+      "What should a collection accessor return when there is no data, so that callers can safely call methods on the result?"
+    ],
+    "tags": ["null-handling", "api-contract", "collections"]
+  },
+  {
+    "id": "easy_008",
+    "difficulty": "easy",
+    "type": "code",
+    "language": "java",
+    "title": "The Silent Overflow",
+    "body": "A method that copies bytes between streams returns -1 when copying very large files over 2GB. Callers cannot tell whether -1 means an error occurred or the copy was simply too large to report.",
+    "code_snippet": "public static int copy(InputStream input, OutputStream output) throws IOException {\n    long count = copyLarge(input, output);\n    if (count > Integer.MAX_VALUE) {\n        return -1;\n    }\n    return (int) count;\n}",
+    "diagram": null,
+    "answer_key": "When the byte count exceeds Integer.MAX_VALUE the method silently returns -1 instead of throwing an exception. Callers cannot distinguish a real error from a truncated large-copy result. The fix is to throw an ArithmeticException.",
+    "accepted_answers": [
+      "returns -1 instead of throwing exception",
+      "silent overflow",
+      "should throw exception not return -1",
+      "integer overflow handled silently",
+      "caller cannot distinguish error from overflow"
+    ],
+    "hints": [
+      "What does -1 typically mean in Java I/O methods — can it mean more than one thing here?",
+      "If a caller receives -1, how can they know if it was an error or an overflow?",
+      "The method signature says it can throw IOException — what should happen when the count is too large to fit in an int?",
+      "Silent failure is worse than a loud exception in this case"
+    ],
+    "tags": ["integer-overflow", "error-handling", "silent-failure"]
+  },
+  {
+    "id": "easy_009",
+    "difficulty": "easy",
+    "type": "code",
+    "language": "python",
+    "title": "The Duplicate Tracker",
+    "body": "A function to remove duplicates from a list seems correct but returns wrong results. Tracing through it manually with [1, 2, 1, 3] reveals the bug.",
+    "code_snippet": "def remove_duplicates(items: list) -> list:\n    seen = []\n    result = []\n\n    for item in items:\n        if item not in seen:\n            result.append(item)\n        seen.append(item)\n\n    return result",
+    "diagram": null,
+    "answer_key": "seen.append(item) is outside the if block so items are added to seen regardless of whether they were added to result. Both appends should be inside the if block.",
+    "accepted_answers": [
+      "seen.append is outside the if block",
+      "both appends should be inside the if block",
+      "seen updated even when item is a duplicate",
+      "indentation bug places seen.append outside if"
+    ],
+    "hints": [
+      "Trace through the function manually with a list like [1, 2, 1, 3]",
+      "Look at where seen.append(item) is placed relative to the if block",
+      "Consider whether seen needs to track items that were already added to result",
+      "Check the indentation carefully — is every statement that should be conditional actually inside the if block?"
+    ],
+    "tags": ["logic-error", "indentation", "deduplication"]
+  },
+  {
+    "id": "easy_010",
+    "difficulty": "easy",
+    "type": "code",
+    "language": "java",
+    "title": "The Lost High Bits",
+    "body": "A utility for reading binary data produces corrupted values when reading 64-bit integers from a byte array. Small values are read correctly but large numbers come back with their upper bits mangled.",
+    "code_snippet": "long low =\n    ((data[offset + 0] & 0xff) << 0) +\n    ((data[offset + 1] & 0xff) << 8) +\n    ((data[offset + 2] & 0xff) << 16) +\n    ((data[offset + 3] & 0xff) << 24);",
+    "diagram": null,
+    "answer_key": "The shift << 24 operates on an int not a long. When byte & 0xff produces a value with the high bit set, shifting left by 24 in int space causes sign extension corrupting the upper bits. The fix is to cast to long before shifting: ((long)(data[offset+3] & 0xff)) << 24.",
+    "accepted_answers": [
+      "missing long cast before bit shift",
+      "sign extension from int shift",
+      "shift happens in int space not long space",
+      "should cast to long before shifting",
+      "integer sign extension corrupts bits"
+    ],
+    "hints": [
+      "What is the default type of arithmetic operations in Java when no cast is specified?",
+      "What happens to a signed integer when you shift it left by 24 bits and the high bit ends up set?",
+      "The result is stored in a long but the shift itself is happening in a smaller type",
+      "At what point should the promotion to long happen to avoid sign extension?"
+    ],
+    "tags": ["bit-manipulation", "type-casting", "sign-extension"]
+  }
+]
