@@ -65,7 +65,7 @@ class OrchestratorService:
             session = self._session_service.reveal_hint(session_id, evaluation.hint_index)
             newly_revealed = [evaluation.hint_index]
 
-        reply = evaluation.rationale
+        reply = evaluation.reply
 
         if evaluation.status == "solved":
             session = self._session_service.mark_solved(session_id)
