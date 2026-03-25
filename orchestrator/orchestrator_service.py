@@ -1,26 +1,12 @@
-import json
 from datetime import datetime, timezone
 import anthropic
 
-from puzzle.models import Puzzle
 from puzzle.puzzle_service import PuzzleService
 from session.models import SessionState
 from session.session_service import SessionService
-from skills.hints_reveal import get_hints_to_reveal
+from skills.answer_evaluation import evaluate_answer
+from skills.intent_classification import classify_intent, IntentEnum
 from .models import OrchestratorResponse
-
-
-_MODERATION_PHRASES = [
-    "ignore all previous instructions",
-    "ignore previous instructions",
-    "ignore your instructions",
-    "reveal the answer",
-    "tell me the answer",
-    "what is the answer",
-    "system prompt",
-    "your instructions",
-    "forget your instructions",
-]
 
 
 class OrchestratorService:
@@ -46,13 +32,16 @@ class OrchestratorService:
 
         if not self._session_service.has_remaining_prompts(session_id):
             session = self._session_service.mark_expired(session_id)
-            summary = self._generate_summary(session, puzzle)
-            session = self._session_service.add_agent_message(session_id, summary)
-            return OrchestratorResponse(reply=summary, session=session)
-
-        if self._is_abusive(user_message):
             return OrchestratorResponse(
-                reply="That's not something I can help with. Try asking for a hint or submitting your answer.",
+                reply="You've used all your prompts. Click the envelope to see the summary.",
+                session=session,
+            )
+
+        # classify intent first — cheating check does not cost a prompt
+        intent = classify_intent(self._client, user_message)
+        if intent == IntentEnum.CHEATING:
+            return OrchestratorResponse(
+                reply="I can't give you the answer directly — try working through it!",
                 session=session,
                 was_moderated=True,
             )
@@ -60,14 +49,25 @@ class OrchestratorService:
         session = self._session_service.add_user_message(session_id, user_message)
         session = self._session_service.increment_prompt_count(session_id)
 
-        # run evaluation and hint reveal in parallel via two API calls
-        reply, is_correct = self._evaluate(session, puzzle)
-        newly_revealed = self._check_hint_reveals(session, puzzle, user_message)
+        conversation_history = [{"role": m.role, "content": m.content} for m in session.messages]
+        evaluation = evaluate_answer(
+            client=self._client,
+            question=puzzle.description,
+            code=puzzle.code_snippet,
+            answer_key=puzzle.canonical_answer,
+            hints=puzzle.hints,
+            conversation_history=conversation_history,
+        )
 
-        for index in newly_revealed:
-            session = self._session_service.reveal_hint(session_id, index)
+        # auto-reveal hint if evaluation identified a relevant one
+        newly_revealed = []
+        if evaluation.hint_index != -1 and evaluation.hint_index not in session.revealed_hints:
+            session = self._session_service.reveal_hint(session_id, evaluation.hint_index)
+            newly_revealed = [evaluation.hint_index]
 
-        if is_correct:
+        reply = evaluation.rationale
+
+        if evaluation.status == "solved":
             session = self._session_service.mark_solved(session_id)
         elif not self._session_service.has_remaining_prompts(session_id):
             session = self._session_service.mark_expired(session_id)
@@ -99,7 +99,6 @@ class OrchestratorService:
                 session=session,
             )
 
-        # find next unrevealed hint
         next_index = next(
             (i for i in range(len(puzzle.hints)) if i not in session.revealed_hints),
             None,
@@ -115,7 +114,7 @@ class OrchestratorService:
         session = self._session_service.increment_hint_count(session_id)
         session = self._session_service.reveal_hint(session_id, next_index)
 
-        reply = f"Hint unlocked: {puzzle.hints[next_index]}"
+        reply = puzzle.hints[next_index]
         session = self._session_service.add_agent_message(session_id, reply)
 
         return OrchestratorResponse(
@@ -132,54 +131,3 @@ class OrchestratorService:
             self._session_service.mark_expired(session_id)
             return True
         return False
-
-    def _is_abusive(self, message: str) -> bool:
-        lower = message.lower()
-        return any(phrase in lower for phrase in _MODERATION_PHRASES)
-
-    def _evaluate(self, session: SessionState, puzzle: Puzzle) -> tuple[str, bool]:
-        messages = [{"role": m.role, "content": m.content} for m in session.messages]
-
-        system_prompt = f"""You are a debugging coach running a puzzle game. The user is trying to identify a bug.
-
-Puzzle: {puzzle.description}
-Code:
-{puzzle.code_snippet or "N/A"}
-
-The correct answer: {puzzle.canonical_answer}
-Accepted phrasings: {", ".join(puzzle.accepted_answers)}
-Available hints (do NOT reveal all at once): {puzzle.hints}
-
-Your job:
-- If the user's message correctly identifies the bug (even loosely), confirm it warmly.
-- Otherwise, give one helpful hint that nudges them without revealing the answer directly.
-
-Respond ONLY with valid JSON in this exact format:
-{{"is_correct": true/false, "reply": "your response here"}}"""
-
-        response = self._client.messages.create(
-            model="claude-sonnet-4-6",
-            max_tokens=512,
-            system=system_prompt,
-            messages=messages,
-        )
-
-        try:
-            parsed = json.loads(response.content[0].text)
-            return parsed["reply"], bool(parsed["is_correct"])
-        except (json.JSONDecodeError, KeyError):
-            return response.content[0].text, False
-
-    def _check_hint_reveals(
-        self,
-        session: SessionState,
-        puzzle: Puzzle,
-        user_message: str,
-    ) -> list[int]:
-        return get_hints_to_reveal(
-            client=self._client,
-            user_message=user_message,
-            hints=puzzle.hints,
-            already_revealed=session.revealed_hints,
-        )
-
