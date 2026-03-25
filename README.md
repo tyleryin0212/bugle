@@ -23,20 +23,52 @@ skills should include(to be decided)
 
 not using compiler, as we would in leetcodes, we only give user a text box to interact with our agent, to solve the problem.
 
-easy mode: debugging | hard mode: system design
+## easy mode: debugging real code
+problems are generated from 3 github repos, all are community for real world python/javascript/java/sql bugs that any user could have written
 
-to solve the problem, each user has 10 prompts to ask AI for hints/give answers, when the limit is reach, the agent will give a overall score, or medals to evaluate the debugging performance.
+repos:
+- defects4j — Java only, but highly curated with real bugs + patches, similar to GrowingBugRepository
+- BugsInPy — Python version of Defects4J, real bugs from projects like Pandas, Scrapy, Flask, Keras
+- JavaScript bug datasets — less curated but JS-native
 
-if prompts reach 10, or user hits give up, agent will generate a summary, including what concepts it recommeds the user to explore further in order to debug this problem
+5 prompts. 10 minutes limit.
 
 
-timer: 5 minutes for easy mode, 20 minutes for hard mode.
+## hard mode: system design
+problems are generated from claude.ai, falling in to the category of 
 
-storing only userID, streaks, medals, these light weight data on backend. not storing previous problems.
+- Scalability bottlenecks (DB overload, cache misses, queue backlog) — ~20-30 distinct scenarios
+- High availability / fault tolerance (SPOF, failover, data replication) — ~15-20
+- Rate limiting / traffic shaping — ~10-15
+- Data consistency problems (distributed transactions, eventual consistency) — ~15-20
+- Search and read optimization (indexes, denormalization, CDN) — ~10-15
+- Real-time systems (WebSockets, pub/sub, fan-out) — ~10-15
+
+5 prompts, 30 minutes limit
+
+# API list
+
+Method	Route	                     Purpose
+POST	/session	                 Start session — returns puzzle, hints, expires_at
+POST	/session/{id}/message	     Send a message
+POST	/session/{id}/hint	         Request next hint
+GET	    /session/{id}	             Poll session state (timer, status, revealed hints)
+GET	    /session/{id}/summary	     Fetch summary when envelope is clicked
+
+
+## problem-solving
+to solve the problem, each user has 5 prompts to interact with the agent. They can try with answers or ask questions. When they mentioned or found a concept that associates with the hint, the hint box will flip to reveal. Also the agent will give an spontaneous answer evaluation for each prompt the user sends. When the prompts limits are reached, or the timer expires, the text box is disabled. and an envelop icon pops up for the user to click for a summary report. The report is pre-generated and shows what this problem is about, what is the bug and how to solve it. And also, what concepts are involved for user to explore further.
+
+
+
+
 
 # Fun stuff
 (possibly creating funny accomplishments titles for social media posts)
 pesticide, snipper, deep diver, these secret titles unlock with potential user behaviors and accomplishments.
+
+# System level decisions
+storing only userID, streaks, medals, these light weight data on backend. not storing previous problems.
 
 
 # Value

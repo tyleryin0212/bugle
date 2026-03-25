@@ -17,3 +17,4 @@ class Puzzle(BaseModel):
     difficulty: Difficulty
     tags: List[str] = Field(default_factory=list)
     language: str
+    summary: str = ""

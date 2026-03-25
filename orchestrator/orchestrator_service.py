@@ -1,10 +1,11 @@
 import json
+from datetime import datetime, timezone
 import anthropic
 
 from puzzle.models import Puzzle
 from puzzle.puzzle_service import PuzzleService
 from session.models import SessionState
-from session.session_service import SessionService, _PROMPT_LIMIT
+from session.session_service import SessionService
 from skills.hints_reveal import get_hints_to_reveal
 from .models import OrchestratorResponse
 
@@ -21,8 +22,6 @@ _MODERATION_PHRASES = [
     "forget your instructions",
 ]
 
-_SCORE_PER_PROMPT = 100 // _PROMPT_LIMIT
-
 
 class OrchestratorService:
     def __init__(self, puzzle_service: PuzzleService, session_service: SessionService):
@@ -35,6 +34,7 @@ class OrchestratorService:
         return self._session_service.create_session(puzzle_id=puzzle.id, mode=mode)
 
     def handle_message(self, session_id: str, user_message: str) -> OrchestratorResponse:
+        self._check_timer_expiry(session_id)
         session = self._session_service.get_session(session_id)
         puzzle = self._puzzle_service.get_puzzle_by_id(session.puzzle_id)
 
@@ -68,13 +68,10 @@ class OrchestratorService:
             session = self._session_service.reveal_hint(session_id, index)
 
         if is_correct:
-            score = self._calculate_score(session)
-            session = self._session_service.mark_solved(session_id, final_score=score)
-            reply += f"\n\nFinal score: {score}/100"
+            session = self._session_service.mark_solved(session_id)
         elif not self._session_service.has_remaining_prompts(session_id):
             session = self._session_service.mark_expired(session_id)
-            summary = self._generate_summary(session, puzzle)
-            reply = summary
+            reply += "\n\nYou've used all your prompts. Click the envelope to see the summary."
 
         session = self._session_service.add_agent_message(session_id, reply)
         return OrchestratorResponse(
@@ -85,6 +82,7 @@ class OrchestratorService:
 
     def request_hint(self, session_id: str) -> OrchestratorResponse:
         """Called when user clicks 'Give me a hint'. Costs a prompt, no Claude call needed."""
+        self._check_timer_expiry(session_id)
         session = self._session_service.get_session(session_id)
         puzzle = self._puzzle_service.get_puzzle_by_id(session.puzzle_id)
 
@@ -96,9 +94,10 @@ class OrchestratorService:
 
         if not self._session_service.has_remaining_prompts(session_id):
             session = self._session_service.mark_expired(session_id)
-            summary = self._generate_summary(session, puzzle)
-            session = self._session_service.add_agent_message(session_id, summary)
-            return OrchestratorResponse(reply=summary, session=session)
+            return OrchestratorResponse(
+                reply="You've used all your prompts. Click the envelope to see the summary.",
+                session=session,
+            )
 
         # find next unrevealed hint
         next_index = next(
@@ -125,15 +124,14 @@ class OrchestratorService:
             newly_revealed_hints=[next_index],
         )
 
-    def give_up(self, session_id: str) -> OrchestratorResponse:
-        session = self._session_service.get_session(session_id)
-        puzzle = self._puzzle_service.get_puzzle_by_id(session.puzzle_id)
-        session = self._session_service.mark_gave_up(session_id)
-        summary = self._generate_summary(session, puzzle)
-        session = self._session_service.add_agent_message(session_id, summary)
-        return OrchestratorResponse(reply=summary, session=session)
-
     # --- private ---
+
+    def _check_timer_expiry(self, session_id: str) -> bool:
+        session = self._session_service.get_session(session_id)
+        if session.status == "active" and datetime.now(timezone.utc) > session.expires_at:
+            self._session_service.mark_expired(session_id)
+            return True
+        return False
 
     def _is_abusive(self, message: str) -> bool:
         lower = message.lower()
@@ -185,31 +183,3 @@ Respond ONLY with valid JSON in this exact format:
             already_revealed=session.revealed_hints,
         )
 
-    def _generate_summary(self, session: SessionState, puzzle: Puzzle) -> str:
-        status_msg = {
-            "solved": f"solved it in {session.prompt_count} prompts",
-            "gave_up": "gave up",
-            "expired": f"ran out of prompts ({session.prompt_count} used)",
-        }.get(session.status, "finished")
-
-        response = self._client.messages.create(
-            model="claude-sonnet-4-6",
-            max_tokens=512,
-            system="You are a supportive debugging coach. Be concise and encouraging.",
-            messages=[{
-                "role": "user",
-                "content": f"""The puzzle was: {puzzle.description}
-Correct answer: {puzzle.canonical_answer}
-The user {status_msg}.
-
-Write a brief session summary:
-1. What the bug was
-2. Key concepts they should explore further
-3. One line of encouragement"""
-            }],
-        )
-        return response.content[0].text
-
-    def _calculate_score(self, session: SessionState) -> int:
-        prompts_used = session.prompt_count
-        return max(0, 100 - (prompts_used - 1) * _SCORE_PER_PROMPT)
