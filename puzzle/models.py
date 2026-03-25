@@ -5,6 +5,10 @@ from pydantic import BaseModel, Field
 Difficulty = Literal["easy", "hard"]
 
 
+class Concept(BaseModel):
+    term: str
+    definition: str
+
 
 class Puzzle(BaseModel):
     id: str
@@ -18,3 +22,4 @@ class Puzzle(BaseModel):
     tags: List[str] = Field(default_factory=list)
     language: str
     summary: str = ""
+    concepts: List[Concept] = Field(default_factory=list)

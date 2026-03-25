@@ -21,7 +21,7 @@ skills should include(to be decided)
 
 # Product features
 
-not using compiler, as we would in leetcodes, we only give user a text box to interact with our agent, to solve the problem.
+not using compiler, as we would in leetcodes, we only give user a text box to intetract with our agent, to solve the problem.
 
 ## easy mode: debugging real code
 problems are generated from 3 github repos, all are community for real world python/javascript/java/sql bugs that any user could have written
@@ -73,11 +73,29 @@ storing only userID, streaks, medals, these light weight data on backend. not st
 
 # Value
 
-real world training for coder interviews
+real world training for code interviews
 
 getting students closer to industry level debugging/system design problems
 
 produce addiction by giving scores/medals for users to share on their social media. 
+
+Differentiate from current products on the market with 
+- daily incentives
+- light weight learning experience
+- AI teaching: Other products do not put this in the center, they treat it as an "extra" feature, icing on a cake,but bugle is built around it. Because AI shift from passive learning to active learning at the root.
+
+# Pricing strategy
+## free tier
+- daily puzzle
+- basic interaction
+- limited history
+
+## paid tier
+- better AI coaching along the way, what concept you missed, how to think better
+- better summary reports, what system design concepts you should explore, AI learns about you
+- the user can try out the paid tier, they'll like how much more they'll get from it.
+- 
+
 
 
 # Moderation / safety tool

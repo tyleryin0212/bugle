@@ -74,6 +74,12 @@ class SessionService:
             self._sessions[session_id] = session
         return session
 
+    def push_trail(self, session_id: str, entry: str) -> SessionState:
+        session = self.get_session(session_id)
+        session.trail.append(entry)
+        self._sessions[session_id] = session
+        return session
+
     def has_remaining_prompts(self, session_id: str, max_prompts: int = _PROMPT_LIMIT) -> bool:
         session = self.get_session(session_id)
         return session.prompt_count < max_prompts

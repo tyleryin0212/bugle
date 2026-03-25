@@ -13,6 +13,28 @@ _session_service = SessionService()
 _orchestrator = OrchestratorService(_puzzle_service, _session_service)
 
 
+@router.get("/daily")
+def get_daily():
+    easy = _puzzle_service.get_today_puzzle(mode="easy")
+    hard = _puzzle_service.get_today_puzzle(mode="hard")
+    return {
+        "easy": {
+            "id": easy.id,
+            "title": easy.title,
+            "description": easy.description,
+            "language": easy.language,
+            "tags": easy.tags,
+        },
+        "hard": {
+            "id": hard.id,
+            "title": hard.title,
+            "description": hard.description,
+            "language": hard.language,
+            "tags": hard.tags,
+        },
+    }
+
+
 @router.post("/session")
 def start_session(body: StartSessionRequest):
     session = _orchestrator.start_session(mode=body.mode)
@@ -25,6 +47,7 @@ def start_session(body: StartSessionRequest):
             "description": puzzle.description,
             "code_snippet": puzzle.code_snippet,
             "hints": puzzle.hints,
+            "concepts": [c.model_dump() for c in puzzle.concepts],
         },
         "prompt_count": session.prompt_count,
         "status": session.status,
