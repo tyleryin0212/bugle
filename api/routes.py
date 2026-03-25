@@ -24,10 +24,11 @@ def start_session(body: StartSessionRequest):
             "title": puzzle.title,
             "description": puzzle.description,
             "code_snippet": puzzle.code_snippet,
-            "hint_count": len(puzzle.hints),
+            "hints": puzzle.hints,
         },
         "prompt_count": session.prompt_count,
         "status": session.status,
+        "expires_at": session.expires_at,
     }
 
 
@@ -47,17 +48,22 @@ def request_hint(session_id: str) -> OrchestratorResponse:
         raise HTTPException(status_code=404, detail=str(e))
 
 
-@router.post("/session/{session_id}/give-up")
-def give_up(session_id: str) -> OrchestratorResponse:
-    try:
-        return _orchestrator.give_up(session_id)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-
 
 @router.get("/session/{session_id}")
 def get_session(session_id: str):
     try:
         return _session_service.get_session(session_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.get("/session/{session_id}/summary")
+def get_summary(session_id: str):
+    try:
+        session = _session_service.get_session(session_id)
+        if session.status == "active":
+            raise HTTPException(status_code=400, detail="Session is still active.")
+        puzzle = _puzzle_service.get_puzzle_by_id(session.puzzle_id)
+        return {"summary": puzzle.summary}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))

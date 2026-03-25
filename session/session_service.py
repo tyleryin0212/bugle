@@ -1,20 +1,25 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from puzzle.models import Difficulty
 from .models import SessionState, Message
 from typing import Final
 
 _PROMPT_LIMIT: Final[int] = 5
+_TIMER_MINUTES: Final[dict] = {"easy": 10, "hard": 30}
 
 class SessionService:
     def __init__(self):
         self._sessions: dict[str, SessionState] = {}
 
     def create_session(self, puzzle_id: str, mode: Difficulty) -> SessionState:
+        now = datetime.now(timezone.utc)
         session = SessionState(
             session_id=str(uuid.uuid4()),
             puzzle_id=puzzle_id,
-            mode = mode,
+            mode=mode,
+            started_at=now,
+            expires_at=now + timedelta(minutes=_TIMER_MINUTES[mode]),
         )
         self._sessions[session.session_id] = session
         return session
@@ -50,17 +55,9 @@ class SessionService:
         return session
 
 
-    def mark_solved(self, session_id: str, final_score: int | None = None) -> SessionState:
+    def mark_solved(self, session_id: str) -> SessionState:
         session = self.get_session(session_id)
         session.status = "solved"
-        session.final_score = final_score
-        self._sessions[session_id] = session
-        return session
-
-    def mark_gave_up(self, session_id: str, final_score: int | None = None) -> SessionState:
-        session = self.get_session(session_id)
-        session.status = "gave_up"
-        session.final_score = final_score
         self._sessions[session_id] = session
         return session
     

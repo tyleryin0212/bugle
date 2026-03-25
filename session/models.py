@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Literal, List
 from pydantic import BaseModel, Field
 from puzzle.models import Difficulty
@@ -16,6 +17,7 @@ class SessionState(BaseModel):
     hint_count: int = 0
     status: SessionStatus = "active"
     messages: List[Message] = Field(default_factory=list)
-    final_score: int | None = None
     mode: Difficulty
     revealed_hints: List[int] = Field(default_factory=list)
+    started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    expires_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
