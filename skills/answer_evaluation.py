@@ -79,8 +79,15 @@ def evaluate_answer(
         messages=conversation_history,
     )
 
+    raw = response.content[0].text.strip()
+    # strip markdown code fences if the model wrapped the JSON
+    if raw.startswith("```"):
+        raw = raw.split("```")[1]
+        if raw.startswith("json"):
+            raw = raw[4:]
+        raw = raw.strip()
     try:
-        data = json.loads(response.content[0].text)
+        data = json.loads(raw)
         return AnswerEvaluation(**data)
     except (json.JSONDecodeError, KeyError, ValueError):
-        return AnswerEvaluation(hint_index=-1, reply=response.content[0].text, status="attempting")
+        return AnswerEvaluation(hint_index=-1, reply=raw, status="attempting")

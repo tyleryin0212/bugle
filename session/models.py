@@ -19,5 +19,6 @@ class SessionState(BaseModel):
     messages: List[Message] = Field(default_factory=list)
     mode: Difficulty
     revealed_hints: List[int] = Field(default_factory=list)
+    trail: List[str] = Field(default_factory=list)
     started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     expires_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

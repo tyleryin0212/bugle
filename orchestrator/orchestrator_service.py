@@ -69,9 +69,13 @@ class OrchestratorService:
 
         if evaluation.status == "solved":
             session = self._session_service.mark_solved(session_id)
-        elif not self._session_service.has_remaining_prompts(session_id):
-            session = self._session_service.mark_expired(session_id)
-            reply += "\n\nYou've used all your prompts. Click the envelope to see the summary."
+            session = self._session_service.push_trail(session_id, "solved")
+        else:
+            trail_entry = "hint" if newly_revealed else "bad"
+            session = self._session_service.push_trail(session_id, trail_entry)
+            if not self._session_service.has_remaining_prompts(session_id):
+                session = self._session_service.mark_expired(session_id)
+                reply += "\n\nYou've used all your prompts. Click the envelope to see the summary."
 
         session = self._session_service.add_agent_message(session_id, reply)
         return OrchestratorResponse(
@@ -113,6 +117,7 @@ class OrchestratorService:
         session = self._session_service.increment_prompt_count(session_id)
         session = self._session_service.increment_hint_count(session_id)
         session = self._session_service.reveal_hint(session_id, next_index)
+        session = self._session_service.push_trail(session_id, "hint")
 
         reply = puzzle.hints[next_index]
         session = self._session_service.add_agent_message(session_id, reply)
