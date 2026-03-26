@@ -1,16 +1,6 @@
-# Virtual environment
-venv/
-
-# Environment variables
 .env
-
-# Python cache
+.venv/
 __pycache__/
+*.egg-info/
 *.pyc
-*.pyo
-
-# VSCode
-.vscode/
-
-# Mac
 .DS_Store
