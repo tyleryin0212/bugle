@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from puzzle.models import Difficulty
 
 
@@ -7,4 +7,4 @@ class StartSessionRequest(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
-    message: str
+    message: str = Field(max_length=500)

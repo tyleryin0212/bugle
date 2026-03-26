@@ -1,12 +1,15 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from puzzle.models import Difficulty
 from .models import SessionState, Message
 from typing import Final
 
 _PROMPT_LIMIT: Final[int] = 5
-_TIMER_MINUTES: Final[dict] = {"easy": 10, "hard": 30}
+
+def _midnight_utc() -> datetime:
+    now = datetime.now(timezone.utc)
+    return now.replace(hour=23, minute=59, second=59, microsecond=0)
 
 class SessionService:
     def __init__(self):
@@ -19,7 +22,7 @@ class SessionService:
             puzzle_id=puzzle_id,
             mode=mode,
             started_at=now,
-            expires_at=now + timedelta(minutes=_TIMER_MINUTES[mode]),
+            expires_at=_midnight_utc(),
         )
         self._sessions[session.session_id] = session
         return session
