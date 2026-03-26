@@ -1,0 +1,923 @@
+[
+  {
+    "id": "easy-001",
+    "title": "The Guard That Vanishes in Production",
+    "description": "A pandas developer adds a type check to ensure a method only runs on a PeriodIndex. During testing everything works fine. But in production, deployed with Python's optimization flag (-O), the check silently disappears and the method runs on the wrong index type, producing corrupt output. What is the bug?",
+    "code_snippet": "def _validate_index(self):\n    assert isinstance(self.index, PeriodIndex)",
+    "canonical_answer": "assert statements are stripped by Python when run with the -O (optimize) flag. Using assert for input validation means the guard silently disappears in production. The fix is to use a proper if/raise pattern: if not isinstance(self.index, PeriodIndex): raise TypeError(...)",
+    "accepted_answers": [
+      "assert stripped by -O flag",
+      "assert used instead of raise",
+      "assert not safe for validation",
+      "should use if not raise TypeError",
+      "assert removed in optimized mode"
+    ],
+    "hints": [
+      "Works in dev, silent in prod. What's different about how Python runs in production?",
+      "Python's -O flag strips a specific statement type entirely at runtime. Which one?",
+      "assert is stripped by -O. Use if/raise for real input validation."
+    ],
+    "difficulty": "easy",
+    "tags": [
+      "assert",
+      "input-validation",
+      "python-optimization"
+    ],
+    "language": "python",
+    "concepts": [
+      {
+        "term": "-O flag",
+        "definition": "Python's optimization flag that strips all assert statements at runtime, silently disabling any guards written with assert."
+      },
+      {
+        "term": "__debug__",
+        "definition": "Python's built-in constant that is True normally but False when -O is used \u2014 all assert statements are effectively gated on this."
+      },
+      {
+        "term": "Fail-fast",
+        "definition": "A design principle that surfaces errors immediately at the input boundary rather than allowing silent failures to propagate and corrupt downstream state."
+      }
+    ],
+    "summary": "**The Bug:** `assert` was used for input validation. Python's `-O` (optimize) flag strips all `assert` statements at runtime, so the guard silently disappears in production deployments that use optimization.\n\n**The Fix:** Replace `assert` with an explicit `if/raise`:\n```python\nif not isinstance(self.index, PeriodIndex):\n    raise TypeError(f'unsupported Type {type(self.index).__name__}')\n```\n\n**Concepts Explained:**\n- **assert statement**: Designed for developer invariants (\"this should never happen\"), not runtime validation. Python strips them entirely with `-O`, making them unsafe for production guards.\n- **-O flag**: Commonly used in production deployments to squeeze out a small performance gain. It removes `assert` statements and all code inside `if __debug__:` blocks.\n- **Input validation**: Should always use `if/raise` so the check is active in every execution mode \u2014 dev, test, and optimized production.\n- **Fail-fast**: Raising an error immediately at the bad input is far easier to debug than letting corrupt data travel through a pipeline and fail mysteriously later.\n- **__debug__**: Set to `False` by `-O`. Any code gated on `if __debug__:` or written as `assert` will disappear in optimized mode.\n\n**Explore Further:**\n- PEP 8 guidance on assert usage\n- Python's `__debug__` built-in constant\n- When to use assert vs raise in Python"
+  },
+  {
+    "id": "easy-002",
+    "title": "The Missing Entry in the Exclusion List",
+    "description": "A pandas utility function called is_string_dtype() is supposed to return True only for genuine string/object dtypes. But it incorrectly returns True for CategoricalDtype columns too, causing downstream code to mishandle categorical data as if it were plain strings. What is the bug?",
+    "code_snippet": "def is_string_dtype(arr_or_dtype) -> bool:\n    def condition(dtype) -> bool:\n        is_excluded_checks = (is_period_dtype, is_interval_dtype)\n        return dtype.kind in (\"O\", \"S\", \"U\") and not is_excluded_dtype(dtype, is_excluded_checks)\n    return _get_dtype_and_apply(arr_or_dtype, condition)",
+    "canonical_answer": "CategoricalDtype has kind == 'O' (object), so it passes the kind check. But it is not in the is_excluded_checks tuple, so it is not filtered out. The fix is to add is_categorical_dtype to the exclusion tuple: is_excluded_checks = (is_period_dtype, is_interval_dtype, is_categorical_dtype).",
+    "accepted_answers": [
+      "is_categorical_dtype missing from exclusion list",
+      "categorical dtype not excluded",
+      "missing is_categorical_dtype in tuple",
+      "exclusion list incomplete",
+      "categorical has kind O so passes check"
+    ],
+    "hints": [
+      "CategoricalDtype passes the kind check \u2014 but should it really be classified as string?",
+      "There's an exclusion list for non-string object dtypes. Is every case covered?",
+      "is_categorical_dtype is missing from the is_excluded_checks tuple."
+    ],
+    "difficulty": "easy",
+    "tags": [
+      "missing-entry",
+      "dtype-check",
+      "pandas"
+    ],
+    "language": "python",
+    "concepts": [
+      {
+        "term": "dtype kind code",
+        "definition": "A single character used by NumPy/pandas to categorize data types \u2014 'O' (object) covers strings, categories, and arbitrary Python objects, making it a catch-all that needs further filtering."
+      },
+      {
+        "term": "CategoricalDtype",
+        "definition": "A pandas dtype for columns with a fixed set of possible values; reports kind='O' internally but must never be treated as a plain string type."
+      },
+      {
+        "term": "Denylist validation",
+        "definition": "A strategy that blocks specific known bad cases \u2014 inherently fragile because every new exception must be explicitly added, making an incomplete list a bug waiting to happen."
+      }
+    ],
+    "summary": "**The Bug:** `CategoricalDtype` has `kind == 'O'` (object), so it passed the dtype kind check. The exclusion list that prevents non-string object types from being classified as strings was missing `is_categorical_dtype`.\n\n**The Fix:** Add `is_categorical_dtype` to the exclusion tuple:\n```python\nis_excluded_checks = (is_period_dtype, is_interval_dtype, is_categorical_dtype)\n```\n\n**Concepts Explained:**\n- **dtype kind code**: NumPy encodes every dtype with a single character. `'O'` (object) is used for strings, categories, and arbitrary Python objects \u2014 making it a catch-all that needs further filtering.\n- **CategoricalDtype**: Stores data as integer codes mapping to a list of categories. It reports `kind='O'` but should never be treated as a plain string column.\n- **Denylist (exclusion list)**: Inherently fragile \u2014 every new non-string object dtype must be explicitly added. Missing one entry is a silent bug.\n- **Object dtype**: Because `'O'` covers so many types, any function checking for string dtypes via `kind` alone will over-match unless it explicitly excludes known non-string object types.\n- **is_excluded_dtype**: Acts as the filter between \"has object kind\" and \"is actually a string dtype.\" The bug is precisely that this filter's list was incomplete.\n\n**Explore Further:**\n- pandas dtype system: `kind` codes (O, S, U, i, f, etc.)\n- The difference between CategoricalDtype and object dtype in pandas\n- How `isinstance` checks differ from `kind` checks for dtype validation"
+  },
+  {
+    "id": "easy-003",
+    "title": "The Tuple That Was Always Three",
+    "description": "A pandas index join method accepts a return_indexers parameter. When the caller passes return_indexers=False, they expect a single Index back. But the method always returns a 3-tuple regardless. What is the bug?",
+    "code_snippet": "def join(self, other, return_indexers=False):\n    multi_join_idx, lidx, ridx = self._join_multi(other)\n    # ... processing ...\n    return multi_join_idx, lidx, ridx",
+    "canonical_answer": "The return_indexers flag is never checked. The method always returns a 3-tuple (multi_join_idx, lidx, ridx) regardless of the flag value. The fix is to check the flag: if return_indexers: return multi_join_idx, lidx, ridx else: return multi_join_idx.",
+    "accepted_answers": [
+      "return_indexers flag never checked",
+      "always returns 3-tuple",
+      "flag parameter ignored",
+      "should conditionally return based on flag",
+      "missing if return_indexers check"
+    ],
+    "hints": [
+      "return_indexers=False should change the return value. Does anything in the body check it?",
+      "Search the function body for where return_indexers is actually read.",
+      "The flag is never checked. Add if return_indexers: return 3-tuple, else return index only."
+    ],
+    "difficulty": "easy",
+    "tags": [
+      "ignored-parameter",
+      "return-value",
+      "flag-bug"
+    ],
+    "language": "python",
+    "concepts": [
+      {
+        "term": "Dead parameter",
+        "definition": "A parameter accepted in a function signature but never read in the body \u2014 a silent no-op that breaks the function's documented contract without raising any error."
+      },
+      {
+        "term": "API contract",
+        "definition": "The implicit agreement between a function's signature and its callers; a flag parameter with no effect violates this contract and misleads every caller."
+      },
+      {
+        "term": "Return value shape",
+        "definition": "The structure (type and count) of values a function returns; callers depend on it matching the signature, and an unexpected 3-tuple where a single value was expected breaks downstream code silently."
+      }
+    ],
+    "summary": "**The Bug:** The `return_indexers` parameter was accepted in the function signature but never read in the function body. The method always returned the full 3-tuple, making `return_indexers=False` a no-op.\n\n**The Fix:**\n```python\nif return_indexers:\n    return multi_join_idx, lidx, ridx\nreturn multi_join_idx\n```\n\n**Concepts Explained:**\n- **Flag parameter**: A boolean that should control a branch. If you add it to the signature, you must read it in the body \u2014 otherwise it's misleading documentation.\n- **Dead parameter**: This is a category of silent bug. No error is raised; the function just doesn't behave as documented. Hard to detect without reading the body carefully.\n- **API contract**: When callers pass `return_indexers=False`, they expect a single `Index` back. Returning a 3-tuple violates that expectation and breaks downstream unpacking.\n- **Return value shape**: Code that does `idx = join(other, return_indexers=False)` and then calls `idx.method()` will fail with a tuple attribute error \u2014 but only at the call site, not at the bug site.\n- **Unpacking**: If the caller wrote `a, b, c = join(other)` expecting 3 values, passing `return_indexers=False` should change that \u2014 but here it doesn't, breaking callers that check the flag.\n\n**Explore Further:**\n- The concept of dead parameters / ignored arguments\n- Why boolean flag parameters are considered a code smell\n- pandas Index.join() and when indexers are needed for alignment"
+  },
+  {
+    "id": "easy-004",
+    "title": "The URL That Was None",
+    "description": "A Scrapy spider calls response.follow(None) by accident \u2014 perhaps from a variable that wasn't set. Instead of raising an error immediately, the spider silently creates an HTTP request to the literal URL string 'None' and sends it. What is the bug?",
+    "code_snippet": "def follow(self, url, callback=None, **kwargs):\n    if isinstance(url, Link):\n        url = url.url\n    url = self.urljoin(url)\n    return self.request_class(url, callback=callback, **kwargs)",
+    "canonical_answer": "There is no None check before urljoin(). When url is None, urljoin(None) returns the string 'None', which becomes a valid-looking but incorrect URL. The fix is to add: if url is None: raise ValueError(\"url can't be None\") before the isinstance check.",
+    "accepted_answers": [
+      "missing None check",
+      "urljoin accepts None and returns string None",
+      "None not validated before urljoin",
+      "should raise ValueError for None url",
+      "None silently becomes string"
+    ],
+    "hints": [
+      "url=None reaches urljoin(). Does urljoin raise an error or return something?",
+      "urljoin(None) returns the string 'None' \u2014 a valid-looking but wrong URL.",
+      "Add 'if url is None: raise ValueError' before the isinstance check."
+    ],
+    "difficulty": "easy",
+    "tags": [
+      "none-check",
+      "silent-failure",
+      "input-validation"
+    ],
+    "language": "python",
+    "concepts": [
+      {
+        "term": "None guard",
+        "definition": "An explicit check for None at the top of a function that raises immediately, instead of letting None propagate through processing and fail in a confusing unrelated location."
+      },
+      {
+        "term": "Silent failure",
+        "definition": "A bug where invalid input produces no exception but wrong behavior \u2014 the program continues running with corrupted state, making the root cause hard to trace."
+      },
+      {
+        "term": "Fail-fast",
+        "definition": "The principle of raising errors as early as possible at the input boundary, so the stack trace points directly to the source rather than to a symptom several layers downstream."
+      }
+    ],
+    "summary": "**The Bug:** `urljoin(None)` silently returns the string `'None'` instead of raising an error. Without a None guard, a missing URL became a valid-looking but completely wrong HTTP request \u2014 a silent logic error that produces hard-to-debug network behavior.\n\n**The Fix:**\n```python\nif url is None:\n    raise ValueError(\"url can't be None\")\n```\n\n**Concepts Explained:**\n- **None guard**: The simplest form of input validation. By checking None at the top of the function, you get a clear error message at the source of the problem instead of a confusing network error.\n- **urljoin**: Designed for joining a base and relative URL; it was never meant to handle None. Its silent acceptance of None is a classic example of a library doing something \"reasonable\" that is actually harmful.\n- **Silent failure**: This bug could produce hours of debugging. The spider runs, makes HTTP requests, gets 404s for the URL `/None`, and nothing obviously points to a missing URL variable.\n- **Fail-fast**: Raising immediately means the stack trace points directly to the spider method that called `follow(None)`, making the bug trivial to find.\n- **Input validation**: Every public function should validate its inputs at the boundary \u2014 especially for types that Python will silently coerce (None \u2192 'None', False \u2192 0, etc.).\n\n**Explore Further:**\n- Python's `urllib.parse.urljoin` edge cases\n- Scrapy's Request/Response pipeline\n- Defensive programming: validate all inputs at system boundaries"
+  },
+  {
+    "id": "easy-005",
+    "title": "The Exception Info in the Wrong Order",
+    "description": "A Scrapy test contract catches an exception and passes it to results.addError(). The error is recorded but displays completely wrong information \u2014 wrong exception type, wrong message. The code looks correct at first glance. What is the bug?",
+    "code_snippet": "try:\n    # ... contract check ...\nexcept Exception as e:\n    failure = Failure()\n    exc_info = failure.value, failure.type, failure.getTracebackObject()\n    results.addError(self, exc_info)",
+    "canonical_answer": "Python's exc_info tuple must be (type, value, traceback) in that order. The code has it reversed: (value, type, traceback). This causes addError to receive the exception instance where it expects the type class, producing garbage error output.",
+    "accepted_answers": [
+      "exc_info tuple in wrong order",
+      "type and value are swapped",
+      "should be type value traceback",
+      "wrong tuple ordering",
+      "failure.type should be first"
+    ],
+    "hints": [
+      "Error is recorded but shows wrong info. Focus on how the exc_info tuple is built.",
+      "Python's sys.exc_info() returns (type, value, traceback). Is that the order here?",
+      "failure.value and failure.type are swapped. type must come first."
+    ],
+    "difficulty": "easy",
+    "tags": [
+      "tuple-ordering",
+      "exception-handling",
+      "api-contract"
+    ],
+    "language": "python",
+    "concepts": [
+      {
+        "term": "sys.exc_info()",
+        "definition": "Python's standard for exception info as a 3-tuple of (type, value, traceback) in that exact order \u2014 a fixed convention used throughout the standard library and testing frameworks."
+      },
+      {
+        "term": "Tuple ordering bug",
+        "definition": "A bug where values are correct but placed in wrong positions \u2014 invisible to type checkers when all items share the same type, only surfacing as garbled output."
+      },
+      {
+        "term": "Twisted Failure",
+        "definition": "A Twisted framework object that wraps an exception, exposing .type (the class) and .value (the instance) \u2014 whose naming is the reverse of what sys.exc_info() expects, making swaps easy."
+      }
+    ],
+    "summary": "**The Bug:** Python's `exc_info` convention is `(type, value, traceback)`. The code constructed `(value, type, traceback)` \u2014 swapping the first two fields. `addError` received an exception instance where it expected a type class.\n\n**The Fix:**\n```python\nexc_info = failure.type, failure.value, failure.getTracebackObject()\n```\n\n**Concepts Explained:**\n- **sys.exc_info()**: The authoritative Python convention for exception info. The order (type, value, traceback) is baked into the standard library \u2014 `traceback.print_exception`, `logging`, and `unittest` all consume it in this exact order.\n- **exc_info tuple**: Getting the order wrong means `addError` tries to call methods on an exception *instance* as if it were a *class*, producing confusing output without raising an error itself.\n- **Tuple ordering bug**: All three values are Python objects, so no `TypeError` is raised. The bug only surfaces as garbled error output \u2014 a symptom that's hard to connect to a tuple ordering mistake.\n- **Twisted Failure**: Twisted uses `.type` and `.value` to mirror `sys.exc_info()` \u2014 but they're named attributes, making it easy to swap their order when building the tuple manually.\n- **addError**: Designed for `sys.exc_info()` output; it uses `exc_info[0]` as the type and `exc_info[1]` as the value. Swapping them means it formats the error using the instance as the type.\n\n**Explore Further:**\n- Python's `sys.exc_info()` documentation\n- The `traceback` module and how it uses exc_info\n- Twisted's `Failure` class and how it wraps exceptions"
+  },
+  {
+    "id": "easy-006",
+    "title": "The PATH That Broke on Windows",
+    "description": "A cross-platform CLI tool works perfectly on Mac and Linux but silently fails to find executables on Windows. The tool searches the system PATH for commands, but on Windows it never finds anything. What is the bug?",
+    "code_snippet": "def get_executables_in_path():\n    for path in os.environ.get('PATH', '').split(':'):\n        for exe in os.listdir(path):\n            yield exe",
+    "canonical_answer": "The PATH separator is hardcoded as ':' which is the Unix separator. On Windows, PATH entries are separated by ';'. The fix is to use os.pathsep which returns the correct separator for the current platform.",
+    "accepted_answers": [
+      "hardcoded colon separator",
+      "should use os.pathsep",
+      "colon is unix separator not windows",
+      "windows uses semicolon",
+      "platform-specific path separator"
+    ],
+    "hints": [
+      "Works on Mac/Linux, silent failure on Windows. What OS-level difference causes this?",
+      "PATH entries are separated by different characters on Unix vs Windows.",
+      "Replace ':' with os.pathsep \u2014 it gives the correct separator per platform."
+    ],
+    "difficulty": "easy",
+    "tags": [
+      "portability",
+      "os.pathsep",
+      "cross-platform"
+    ],
+    "language": "python",
+    "concepts": [
+      {
+        "term": "os.pathsep",
+        "definition": "Python's platform-aware PATH entry separator: ':' on Unix/macOS, ';' on Windows \u2014 hardcoding ':' works locally but silently breaks on other platforms."
+      },
+      {
+        "term": "os.sep",
+        "definition": "Python's platform-aware directory separator ('/' vs '\\') \u2014 commonly confused with os.pathsep, which separates PATH entries rather than path components."
+      },
+      {
+        "term": "Cross-platform constants",
+        "definition": "OS-level values like separators and line endings that differ between systems and must never be hardcoded \u2014 Python's os module exposes the correct value for each."
+      }
+    ],
+    "summary": "**The Bug:** The PATH separator `:` was hardcoded. Unix/macOS use `:` to separate PATH entries, but Windows uses `;`. The entire executable search silently returned nothing on Windows.\n\n**The Fix:**\n```python\nfor path in os.environ.get('PATH', '').split(os.pathsep):\n```\n\n**Concepts Explained:**\n- **os.pathsep**: The canonical solution \u2014 Python's `os` module exposes platform-specific constants precisely to avoid this class of bug. `os.pathsep` is `:` on Mac/Linux and `;` on Windows.\n- **os.sep**: Easy to confuse with `os.pathsep`. `os.sep` separates *components within a path* (`/` vs `\\`). `os.pathsep` separates *multiple paths in the PATH variable* (`:` vs `;`).\n- **Cross-platform portability**: Python aims to be write-once-run-anywhere, but that requires using its platform abstractions. The `os` module, `pathlib`, and `shutil` exist precisely to hide OS differences.\n- **Hardcoded constant**: A `:` or `;` embedded in code looks fine in local testing but is a time bomb on other platforms. Code review should flag any hardcoded path separators.\n- **PATH environment variable**: On Windows, a typical PATH looks like `C:\\Windows\\System32;C:\\Python311`. Splitting on `:` gives `C` and `\\Windows\\System32;C:\\Python311` \u2014 neither of which is a valid directory.\n\n**Explore Further:**\n- Python's `os` module platform constants: `os.sep`, `os.pathsep`, `os.linesep`, `os.name`\n- `shutil.which()` as a safe cross-platform alternative for executable lookup\n- The `pathlib` module for cross-platform path handling"
+  },
+  {
+    "id": "easy-007",
+    "title": "The Argument That Went to the Wrong Place",
+    "description": "A developer wraps tqdm's progress bar with enumerate() and passes a start parameter to begin counting from a custom number. But the counter always starts from 0, and the progress bar display looks slightly wrong. What is the bug?",
+    "code_snippet": "def tenumerate(iterable, start=0, **tqdm_kwargs):\n    return enumerate(tqdm_class(iterable, start, **tqdm_kwargs))",
+    "canonical_answer": "start is passed as the second positional argument to tqdm_class, where it is interpreted as tqdm's mininterval parameter \u2014 not as enumerate's start. The enumerate call receives no start argument and defaults to 0. The fix is: return enumerate(tqdm_class(iterable, **tqdm_kwargs), start)",
+    "accepted_answers": [
+      "start passed to tqdm not enumerate",
+      "wrong argument position",
+      "start goes to tqdm as mininterval",
+      "enumerate never receives start",
+      "positional argument in wrong function"
+    ],
+    "hints": [
+      "start is supposed to control enumerate. Is it actually reaching enumerate?",
+      "tqdm's second positional argument is mininterval, not start.",
+      "Move start outside tqdm_class: enumerate(tqdm_class(iterable, **kwargs), start)."
+    ],
+    "difficulty": "easy",
+    "tags": [
+      "wrong-argument-position",
+      "positional-arguments",
+      "wrapping"
+    ],
+    "language": "python",
+    "concepts": [
+      {
+        "term": "Argument forwarding (**kwargs)",
+        "definition": "Passing keyword arguments through to a wrapped function by name rather than position \u2014 prevents sending a value to the wrong positional slot in an inner function."
+      },
+      {
+        "term": "Wrapping pitfall",
+        "definition": "When a function delegates to two inner functions, each argument must be explicitly routed to the right one \u2014 mixing them up causes values to silently land in the wrong parameter."
+      },
+      {
+        "term": "Positional argument shadowing",
+        "definition": "Passing an argument positionally to a function that has a different parameter in that slot, silently overriding an unrelated setting instead of the intended one."
+      }
+    ],
+    "summary": "**The Bug:** `start` was passed as the second positional argument to `tqdm_class`, where it lands as `mininterval` (tqdm's second parameter). `enumerate()` received no `start` argument and defaulted to 0. The `start` value was simultaneously ignored and corrupted tqdm's display interval.\n\n**The Fix:**\n```python\nreturn enumerate(tqdm_class(iterable, **tqdm_kwargs), start)\n```\n\n**Concepts Explained:**\n- **Positional argument**: Python matches arguments to parameters by position. `tqdm(iterable, start)` passes `start` as tqdm's second positional parameter \u2014 which is `mininterval`, not a counter start.\n- **Argument forwarding**: The safe pattern when wrapping is `**kwargs` for everything that belongs to the inner function. That way, you can't accidentally send a value to the wrong positional slot.\n- **tqdm mininterval**: Setting this to a user-supplied `start` value (e.g., 5) means tqdm only refreshes every 5 seconds \u2014 a subtle display bug on top of the functional bug.\n- **enumerate start**: `enumerate(iterable, 3)` starts counting at 3. The `start` value belongs *outside* tqdm, as enumerate's second argument.\n- **Wrapping**: When you wrap two functions, draw a clear line: which args go to the inner transform (`tqdm`), and which go to the outer iterator (`enumerate`)?\n\n**Explore Further:**\n- Python's `*args` and `**kwargs` for safe argument forwarding\n- tqdm's API: `tqdm(iterable, desc, total, leave, file, ncols, mininterval, ...)`\n- Why using keyword arguments is safer than positional when the order isn't obvious"
+  },
+  {
+    "id": "easy-008",
+    "title": "The Regex That Never Matched",
+    "description": "A CLI autocorrect tool is supposed to detect when a user types a wrong pip command and suggest the correct one. But the rule never fires, even when the pip error message clearly says 'ERROR: unknown command'. What is the bug?",
+    "code_snippet": "def match(command):\n    return (\n        'pip' in command.script\n        and bool(re.findall(r'ERROR: unknown command \\\"([a-z]+)\\\"', command.output))\n    )",
+    "canonical_answer": "In a raw string, \\\" is a literal backslash followed by a quote character, not an escaped quote. It does not match a plain double-quote in the pip output. The regex never matches because the quote pattern is wrong. The fix is to use regular double quotes in the pattern: r'ERROR: unknown command \"([a-z]+)\"'.",
+    "accepted_answers": [
+      "backslash quote does not match in raw string",
+      "\\\" in raw string is literal backslash not escaped quote",
+      "regex pattern wrong for quotes",
+      "should use regular double quote not escaped",
+      "raw string backslash escape wrong"
+    ],
+    "hints": [
+      "Pattern looks right but never matches. Look closely at how the quotes are written.",
+      "In a raw string, \\\" is a literal backslash + quote \u2014 not an escaped quote.",
+      "Replace \\\" with a plain \" inside the raw string."
+    ],
+    "difficulty": "easy",
+    "tags": [
+      "regex",
+      "raw-string",
+      "escape-sequence"
+    ],
+    "language": "python",
+    "concepts": [
+      {
+        "term": "Raw string (r-prefix)",
+        "definition": "A Python string literal where backslashes are treated as literal characters \u2014 r'\\\"' is backslash + quote, not an escaped quote, making it match a different pattern than intended."
+      },
+      {
+        "term": "String escaping vs regex escaping",
+        "definition": "Two independent layers: Python string escaping (disabled in raw strings) and regex escaping (\\d, \\s) operate separately \u2014 confusing them produces patterns that silently never match."
+      },
+      {
+        "term": "Silent regex failure",
+        "definition": "re.findall returns an empty list when no match is found rather than raising an error \u2014 a broken pattern fails invisibly, appearing as a logic branch that never fires."
+      }
+    ],
+    "summary": "**The Bug:** In Python raw strings (`r'...'`), backslashes are treated literally. `\\\"` is two characters: a backslash and a quote. It does not match a plain `\"` in the target string. The regex never matched any pip output.\n\n**The Fix:**\n```python\nre.findall(r'ERROR: unknown command \"([a-z]+)\"', command.output)\n```\n\n**Concepts Explained:**\n- **Raw string**: The `r` prefix tells Python: 'don't process escape sequences in this string.' That's exactly what you want for regex patterns \u2014 except here it meant `\\\"` became literal backslash + quote, not just a quote.\n- **Regex escape**: In regex, `\\.` matches a literal dot, `\\d` matches digits. But `\\\"` has no special meaning in regex \u2014 it just matches a backslash followed by a quote, which isn't in the pip error message.\n- **String escaping vs regex escaping**: The confusion here is mixing up two layers. Python escaping (`\\\"` \u2192 `\"`) is disabled in raw strings. Regex escaping (`\\.` \u2192 literal dot) works independently. In a raw string, you only have the regex layer.\n- **re.findall**: Returns `[]` on no match, which is falsy \u2014 so `bool([])` is `False`. The function silently returns `False` without indicating why the pattern failed.\n- **Literal backslash in raw string**: `r'\\\"'` in a regex pattern matches the two-character sequence `\\\"` in the input \u2014 so it would only fire for pip errors formatted with a backslash before the quote, which never happens.\n\n**Explore Further:**\n- Python raw strings vs regular strings for regex patterns\n- When to use raw strings vs regular strings in `re` module calls\n- The `re` module's `re.escape()` for escaping user input in patterns"
+  },
+  {
+    "id": "easy-009",
+    "title": "The Progress Bar That Crashed on Unknown Totals",
+    "description": "A developer uses tqdm with a custom unit_scale to display file sizes in MB instead of raw bytes. Everything works when the total file size is known. But when streaming a file with an unknown total size (total=None), the progress bar crashes immediately. What is the bug?",
+    "code_snippet": "if unit_scale and unit_scale not in (True, 1):\n    total *= unit_scale",
+    "canonical_answer": "When total is None (unknown total), None *= unit_scale raises a TypeError. The code assumes total is always a number but it can be None when the total is unknown. The fix is to guard the multiplication: if total: total *= unit_scale.",
+    "accepted_answers": [
+      "total can be None",
+      "None times unit_scale raises TypeError",
+      "missing None guard on total",
+      "should check if total before multiplying",
+      "total is None when size unknown"
+    ],
+    "hints": [
+      "Works with known sizes, crashes with unknown ones. What's total's value when size is unknown?",
+      "What happens when you multiply None by a number in Python?",
+      "Guard with 'if total:' before the multiplication."
+    ],
+    "difficulty": "easy",
+    "tags": [
+      "none-check",
+      "optional-parameter",
+      "type-error"
+    ],
+    "language": "python",
+    "concepts": [
+      {
+        "term": "None as sentinel",
+        "definition": "Using None to represent 'unknown' or 'not provided' \u2014 a common Python idiom that requires explicit guards before any arithmetic, comparison, or method call."
+      },
+      {
+        "term": "Truthy check vs None check",
+        "definition": "'if x:' returns False for both None and 0; 'if x is not None:' only excludes None \u2014 the difference matters when 0 is a valid value that should still be processed."
+      },
+      {
+        "term": "Invariant assumption",
+        "definition": "When code assumes a variable always holds a specific type (e.g., always a number) without guarding for the None case, a single unexpected None crashes the otherwise correct logic."
+      }
+    ],
+    "summary": "**The Bug:** `total *= unit_scale` assumed `total` was always a number. When streaming content with an unknown size, `total=None` \u2014 and `None * 5` raises `TypeError`.\n\n**The Fix:**\n```python\nif total:\n    total *= unit_scale\n```\n\n**Concepts Explained:**\n- **None as sentinel**: `total=None` is tqdm's way of saying 'the total is unknown.' It's a common Python idiom for optional numeric parameters. Any arithmetic on it raises TypeError.\n- **Optional parameter**: When a parameter can be None, every code path that uses it arithmetically must check first. Missing this check is one of the most common bugs in Python codebases.\n- **TypeError**: Unlike silent bugs, TypeError raises immediately with a clear message. The challenge here is that it only happens in the streaming path \u2014 the happy path with known sizes never triggers it.\n- **Truthy check (if total:)**: `if total:` skips both `None` (unknown) and `0` (empty file). In this case that's fine, since scaling an empty file is a no-op anyway. But `if total is not None:` is more precise if `0` is meaningful.\n- **unit_scale**: A scaling factor applied to the display \u2014 e.g., `unit_scale=1/1024/1024` to show MB instead of bytes. Without a None guard, this feature crashes for any streaming response.\n\n**Explore Further:**\n- tqdm's `total` parameter and streaming use cases\n- Python truthiness: when `if x:` vs `if x is not None:` matters\n- Defensive arithmetic: always consider None, zero, and negative inputs"
+  },
+  {
+    "id": "easy-010",
+    "title": "The Result That Was Immediately Thrown Away",
+    "description": "A Luigi pipeline task is supposed to format a BigQuery table path as 'project:dataset.table' and return it. But the method always returns None for BigQuery targets, causing the pipeline to silently skip writing to the correct location. What is the bug?",
+    "code_snippet": "def get_target_path(self, target):\n    if isinstance(target, LocalTarget):\n        return target.path\n    elif isinstance(target, bigquery.BigQueryTarget):\n        \"{}.{}.{}\".format(target.project_id, target.dataset_id, target.table_id)",
+    "canonical_answer": "The BigQuery branch constructs a formatted string but has no return statement. The string is computed and immediately discarded. The function falls through and returns None implicitly. The fix is to add return before the format call.",
+    "accepted_answers": [
+      "missing return statement",
+      "string computed but not returned",
+      "implicit None return",
+      "forgot return keyword",
+      "result discarded without return"
+    ],
+    "hints": [
+      "LocalTarget returns a value. Does the BigQuery branch do the same?",
+      "In Python, a function with no return statement returns None implicitly.",
+      "The string is built correctly \u2014 just add 'return' before the format call."
+    ],
+    "difficulty": "easy",
+    "tags": [
+      "missing-return",
+      "silent-failure",
+      "implicit-none"
+    ],
+    "language": "python",
+    "concepts": [
+      {
+        "term": "Implicit None return",
+        "definition": "Python returns None from any function that reaches its end without a return statement \u2014 no warning is raised, making this a silent bug that only surfaces as wrong behavior downstream."
+      },
+      {
+        "term": "Branch parity",
+        "definition": "A code review heuristic: every branch of a function that should return a value must have a return statement \u2014 an asymmetric if/elif chain is a red flag for a missing return."
+      },
+      {
+        "term": "Expression without effect",
+        "definition": "Calling a method like .format() without assigning or returning the result silently discards it \u2014 Python evaluates the expression and immediately garbage-collects the output."
+      }
+    ],
+    "summary": "**The Bug:** The BigQuery branch computed the formatted string but had no `return` statement. Python functions return `None` implicitly when no return is reached. The string was constructed and immediately garbage collected.\n\n**The Fix:**\n```python\nelif isinstance(target, bigquery.BigQueryTarget):\n    return \"{}.{}.{}\".format(target.project_id, target.dataset_id, target.table_id)\n```\n\n**Concepts Explained:**\n- **Implicit None return**: Python doesn't require a `return` statement. If execution reaches the end of a function without one, it returns `None`. No warning, no error \u2014 just `None` where you expected a string.\n- **Missing return**: One of the most common Python bugs. The string computation is completely correct \u2014 the `format()` call would produce the right result. The only flaw is the missing `return` keyword.\n- **str.format()**: Calling `.format()` on a string creates a *new* string object. Like all expressions, if you don't assign or return it, it's immediately garbage collected. Python doesn't warn you.\n- **Luigi pipeline**: When `get_target_path` returns `None`, Luigi can't build the output path and silently skips or errors in a confusing way far from the actual bug.\n- **Branch parity**: A useful mental checklist when reviewing if/elif/else chains: does every branch that should return a value actually have a `return`? An asymmetric chain is a red flag.\n\n**Explore Further:**\n- Python's `None` return and when it causes downstream errors\n- Type annotations and how `-> str` return types help catch missing returns\n- Linters like `mypy` and `pylint` that detect missing return paths"
+  },
+  {
+    "id": "hard-001",
+    "title": "The Database That Couldn't Keep Up with Lunch",
+    "description": "A food delivery app works smoothly during off-peak hours. But every day between 12pm and 1pm, the order service response time climbs from 200ms to 8 seconds, customers see timeouts, and the on-call engineer gets paged. The engineering team has already vertically scaled the database to the largest available instance. Adding more app servers didn't help. Logs show the DB CPU is at 100% during the spike. What is the architectural problem and how would you fix it?",
+    "code_snippet": null,
+    "canonical_answer": "The system has a single database handling all reads and writes with no caching. During peak hours, read queries (menu browsing, order status checks) overwhelm the DB alongside write queries (new orders). Vertical scaling hits a ceiling. The fix involves: adding a read replica to offload read traffic, introducing a caching layer (Redis) for frequently read data like menus and restaurant info, and using a queue (RabbitMQ/SQS) to decouple order writes from synchronous DB inserts.",
+    "accepted_answers": [
+      "add read replica",
+      "caching layer for reads",
+      "decouple writes with queue",
+      "separate read and write traffic",
+      "redis cache for menu data",
+      "async order processing with queue"
+    ],
+    "hints": [
+      "DB CPU is 100%. Are reads and writes competing on the same database?",
+      "Most lunch traffic is menu browsing, not order placement. Where else could menus live?",
+      "Try: read replica for reads, Redis cache for menus, async queue for order writes."
+    ],
+    "difficulty": "hard",
+    "tags": [
+      "scalability",
+      "caching",
+      "read-replica",
+      "message-queue",
+      "database"
+    ],
+    "language": "system-design",
+    "concepts": [
+      {
+        "term": "Read replica",
+        "definition": "A database copy that continuously receives changes from the primary and serves only read queries \u2014 offloads read traffic so the primary handles only writes."
+      },
+      {
+        "term": "Cache-aside",
+        "definition": "A caching pattern where the app checks the cache first, falls back to the DB on a miss, and stores the result \u2014 reduces read load for data that changes infrequently but is read constantly."
+      },
+      {
+        "term": "Message queue",
+        "definition": "A system (RabbitMQ, SQS) that accepts write requests and delivers them to consumers asynchronously \u2014 decouples API response time from DB write latency during traffic spikes."
+      },
+      {
+        "term": "CQRS",
+        "definition": "Command Query Responsibility Segregation \u2014 separates read and write paths, often with different data stores optimized for each, preventing read and write traffic from competing."
+      },
+      {
+        "term": "Cache invalidation",
+        "definition": "The process of expiring or updating cached data when the source changes \u2014 one of the hardest problems in distributed systems, with strategies including TTL, write-through, and event-driven expiry."
+      }
+    ],
+    "summary": "**The Problem:** A single database handled all reads and writes with no caching or traffic separation. Peak hour read traffic (menu browsing, status checks) and write traffic (new orders) competed for the same DB resources. Vertical scaling cannot fix a design problem.\n\n**The Fix \u2014 Three Layers:**\n1. **Read Replica**: route read queries to a replica, writes to primary\n2. **Cache layer (Redis)**: cache menus, restaurant info, order status \u2014 data that changes infrequently but is read thousands of times per minute\n3. **Write queue (RabbitMQ/SQS)**: accept order writes into a queue and process them asynchronously, decoupling API response time from DB write latency\n\n**Concepts Explained:**\n- **Read replica**: In PostgreSQL/MySQL, a replica continuously receives WAL (write-ahead log) changes from the primary. Routing all SELECTs to replicas can cut primary load by 80\u201390% in read-heavy apps.\n- **Cache-aside**: The app checks Redis first; on a cache miss it queries the DB and stores the result. Cache TTL (time-to-live) controls staleness. Menus don't change every second \u2014 a 60s TTL is fine.\n- **Message queue**: Instead of INSERT INTO orders synchronously, push the order to SQS and return 'order received' immediately. Workers process the queue at their own pace \u2014 spikes don't overwhelm the DB.\n- **CQRS**: Formalizes what we're doing: reads go to replicas/cache (query path), writes go through a queue to the primary (command path). Each path is optimized independently.\n- **Cache invalidation**: When a restaurant updates its menu, you must expire the cached version. Stale cache is a data consistency bug. Strategies include TTL-based expiry, event-driven invalidation, and write-through caching.\n\n**Explore Further:**\n- Redis as a cache: TTL, cache invalidation strategies, cache stampede\n- Read replicas in PostgreSQL/MySQL: replication lag and consistency tradeoffs\n- CQRS (Command Query Responsibility Segregation) pattern"
+  },
+  {
+    "id": "hard-002",
+    "title": "The Chat App That Slows Down as It Grows",
+    "description": "A chat application has 10,000 users and works well. At 100,000 users, messages take 2-3 seconds to deliver. At 500,000 users, delivery delays reach 10+ seconds during peak hours. The architecture uses a single PostgreSQL database. Every time a user sends a message, the server inserts it into the DB and then queries all recipients' connected sessions to push the notification. What is the architectural problem?",
+    "code_snippet": null,
+    "canonical_answer": "The system is doing synchronous DB writes and polling for connected sessions on a single database. At scale, this creates two bottlenecks: DB write contention from concurrent inserts, and no efficient mechanism for real-time delivery across multiple servers. The fix requires: a pub/sub layer (Redis Pub/Sub or dedicated message broker) for real-time delivery across server instances, WebSockets for persistent connections instead of polling, and potentially sharding the message DB by conversation ID.",
+    "accepted_answers": [
+      "need pub/sub for real-time delivery",
+      "redis pub/sub",
+      "websockets instead of polling",
+      "database bottleneck on message writes",
+      "shard messages by conversation",
+      "fan-out delivery via message broker"
+    ],
+    "hints": [
+      "User B is on server 3. User A is on server 1. How does server 1 deliver to B?",
+      "What system is designed to broadcast events to all subscribers in real-time across servers?",
+      "Redis Pub/Sub + WebSockets: publish on send, each server pushes to local connections."
+    ],
+    "difficulty": "hard",
+    "tags": [
+      "pub-sub",
+      "websockets",
+      "real-time",
+      "scalability",
+      "message-broker"
+    ],
+    "language": "system-design",
+    "concepts": [
+      {
+        "term": "Pub/Sub pattern",
+        "definition": "A messaging pattern where publishers send to named channels and all subscribers receive the message \u2014 enables real-time delivery across multiple server instances without point-to-point coordination."
+      },
+      {
+        "term": "Redis Pub/Sub",
+        "definition": "Redis's built-in publish/subscribe system: when a message is published to a channel, every subscribed server receives it instantly \u2014 the standard solution for cross-server real-time delivery."
+      },
+      {
+        "term": "Fan-out delivery",
+        "definition": "Delivering one message to many recipients simultaneously via a broker \u2014 the sending server publishes once, and all servers handle delivery to their locally connected users."
+      },
+      {
+        "term": "Database sharding",
+        "definition": "Splitting a database across multiple instances using a partition key (e.g., conversation ID) so write load is distributed rather than concentrated on a single server."
+      }
+    ],
+    "summary": "**The Problem:** Real-time message delivery requires knowing which server a recipient is connected to. A single DB cannot efficiently coordinate this across multiple app servers. Polling-based delivery scales as O(recipients \u00d7 servers).\n\n**The Fix:**\n1. **WebSockets**: persistent connections eliminate polling overhead\n2. **Redis Pub/Sub**: when a message is sent, publish to a channel. All servers subscribe and push to locally connected users\n3. **Message persistence**: write to DB asynchronously after delivery, not before\n4. **Horizontal sharding**: partition conversations across DB shards by conversation ID\n\n**Concepts Explained:**\n- **WebSocket**: HTTP polling requires the client to ask 'any new messages?' repeatedly. WebSockets flip this \u2014 the server pushes instantly when a message arrives. At 500K users, eliminating polling alone cuts traffic by orders of magnitude.\n- **Pub/Sub pattern**: User A on server 1 sends a message. Server 1 publishes to Redis channel `conversation:42`. Server 3 (where user B is connected) is subscribed and immediately receives it, pushing to B's WebSocket.\n- **Redis Pub/Sub**: Each server subscribes to all active conversation channels. Redis broadcasts in microseconds. The key insight: no DB query needed for delivery \u2014 Redis is the real-time bus.\n- **Fan-out delivery**: When user A sends to a group of 50 people across 10 servers, server 1 publishes once and all 10 servers receive the event, each pushing to their locally connected group members.\n- **Database sharding**: Sharding by conversation ID means all messages for conversation 42 go to shard 3, reducing contention. Combined with async writes, the DB is no longer in the critical path of delivery.\n\n**Explore Further:**\n- Redis Pub/Sub vs Redis Streams for message delivery\n- Discord's architecture: how they handle millions of concurrent WebSocket connections\n- The difference between at-most-once, at-least-once, and exactly-once message delivery"
+  },
+  {
+    "id": "hard-003",
+    "title": "The Flash Sale That Oversold 500 Units",
+    "description": "An e-commerce platform runs a flash sale: 500 units of a limited item at a steep discount. Within seconds, 50,000 users try to purchase simultaneously. When the dust settles, the inventory shows -127 \u2014 627 orders were accepted. The code checks inventory before decrementing it. No bugs are visible in the logic. How did this happen and how do you fix it?",
+    "code_snippet": "def purchase(item_id, user_id):\n    inventory = db.query('SELECT stock FROM items WHERE id = ?', item_id)\n    if inventory.stock > 0:\n        db.execute('UPDATE items SET stock = stock - 1 WHERE id = ?', item_id)\n        create_order(user_id, item_id)\n        return 'success'\n    return 'sold out'",
+    "canonical_answer": "This is a classic race condition. Multiple concurrent requests all read inventory > 0 before any of them decrement it. The check-then-act pattern is not atomic. The fix is to use an atomic operation: either a database-level atomic decrement with a WHERE stock > 0 condition, a database transaction with a SELECT FOR UPDATE lock, or move inventory tracking to Redis using DECR which is atomic.",
+    "accepted_answers": [
+      "race condition",
+      "check then act not atomic",
+      "concurrent reads before decrement",
+      "use atomic decrement",
+      "SELECT FOR UPDATE",
+      "redis DECR atomic operation",
+      "optimistic locking"
+    ],
+    "hints": [
+      "Two users both read stock=1 before either decrements. What is this concurrency pattern called?",
+      "Read and write are two separate steps. What makes them atomic as one operation?",
+      "Use UPDATE ... WHERE stock > 0, or Redis DECR which is atomic by nature."
+    ],
+    "difficulty": "hard",
+    "tags": [
+      "race-condition",
+      "atomicity",
+      "inventory",
+      "locking",
+      "redis"
+    ],
+    "language": "system-design",
+    "concepts": [
+      {
+        "term": "Race condition",
+        "definition": "A bug where the outcome depends on the timing of concurrent operations \u2014 multiple threads read the same state before any of them write a change, producing an inconsistent result."
+      },
+      {
+        "term": "TOCTOU",
+        "definition": "Time-of-Check to Time-of-Use \u2014 a race condition where shared state changes between when you check a condition and when you act on it, invalidating the check."
+      },
+      {
+        "term": "Atomic operation",
+        "definition": "An operation that completes entirely without interruption \u2014 no other process can observe or modify the shared state in the middle of it, eliminating the TOCTOU window."
+      },
+      {
+        "term": "SELECT FOR UPDATE",
+        "definition": "A SQL clause that locks selected rows for the duration of the current transaction, preventing other transactions from reading or modifying them until the lock is released."
+      },
+      {
+        "term": "Optimistic locking",
+        "definition": "A concurrency strategy that detects conflicts at write time using a version number \u2014 if the version changed since you read it, the update is rejected and retried rather than pre-emptively locking."
+      }
+    ],
+    "summary": "**The Problem:** The check (`SELECT stock`) and the decrement (`UPDATE stock - 1`) are two separate operations with a gap between them. Under concurrent load, thousands of requests read `stock > 0` before any of them write the decrement \u2014 a classic Time-of-Check to Time-of-Use (TOCTOU) race condition.\n\n**The Fix \u2014 Three Options:**\n1. **Atomic SQL**: `UPDATE items SET stock = stock - 1 WHERE id = ? AND stock > 0` \u2014 check and decrement in one atomic statement\n2. **SELECT FOR UPDATE**: locks the row for the duration of the transaction\n3. **Redis DECR**: move the counter to Redis; `DECR` is atomic and single-threaded\n\n**Concepts Explained:**\n- **Race condition**: With 50,000 concurrent requests and a 1ms gap between SELECT and UPDATE, thousands of requests can all read `stock = 500` before the first UPDATE has committed. Each of them then decrements, resulting in `stock = 500 - 627`.\n- **TOCTOU**: The classic formulation: you check a precondition (stock > 0), then time passes, then you act (decrement). Someone else changed the state during that time. The check is now invalid.\n- **Atomic operation**: `UPDATE items SET stock = stock - 1 WHERE stock > 0` is one statement evaluated atomically by the DB engine. If stock is 0 when the UPDATE runs, 0 rows are updated and the purchase fails safely.\n- **SELECT FOR UPDATE**: Serializes access at the row level. Only one transaction can hold the lock at a time. Safe but slower \u2014 creates a queue of waiting transactions at peak load.\n- **Optimistic locking**: Add a `version` column. On update, require `WHERE version = old_version`. If another transaction updated first, the WHERE fails (0 rows updated) and you retry. Higher throughput than SELECT FOR UPDATE but requires application-level retry logic.\n\n**Explore Further:**\n- Database ACID properties and isolation levels\n- Redis atomic commands: DECR, INCR, SETNX\n- Optimistic locking with version numbers as an alternative to row locks"
+  },
+  {
+    "id": "hard-004",
+    "title": "The Search That Brought Down the API",
+    "description": "A job listing platform adds a search feature. It works fine during development with 10,000 listings. After launch with 5 million listings, a single search request takes 15-20 seconds and consumes 90% of the database server's CPU. The search queries a title column with LIKE '%engineer%'. The DBA has already added an index on the title column. But performance didn't improve. Why didn't the index help and how do you fix this?",
+    "code_snippet": "SELECT * FROM jobs WHERE title LIKE '%engineer%' ORDER BY posted_at DESC LIMIT 20;",
+    "canonical_answer": "A leading wildcard in LIKE ('%engineer%') prevents the database from using a B-tree index \u2014 it must scan the entire table. B-tree indexes are only useful for prefix searches (LIKE 'engineer%'). For full-text substring search, the fix is to use a full-text search engine like Elasticsearch or PostgreSQL's full-text search (tsvector/tsquery), which builds an inverted index specifically designed for substring and keyword matching.",
+    "accepted_answers": [
+      "leading wildcard prevents index use",
+      "LIKE with leading percent causes full table scan",
+      "need full text search",
+      "elasticsearch",
+      "inverted index",
+      "b-tree index cant handle leading wildcard",
+      "postgres full text search tsvector"
+    ],
+    "hints": [
+      "The index exists but didn't help. What's special about LIKE '%engineer%'?",
+      "A B-tree index is sorted. Can it find a word in the middle of a string efficiently?",
+      "Use Elasticsearch or PostgreSQL tsvector \u2014 inverted indexes built for full-text search."
+    ],
+    "difficulty": "hard",
+    "tags": [
+      "full-text-search",
+      "database-index",
+      "elasticsearch",
+      "query-optimization"
+    ],
+    "language": "system-design",
+    "concepts": [
+      {
+        "term": "B-tree index",
+        "definition": "A balanced tree data structure used for database indexes \u2014 efficient for prefix searches (LIKE 'foo%') but useless for leading wildcards (LIKE '%foo%') since there's no known starting point."
+      },
+      {
+        "term": "Leading wildcard",
+        "definition": "A % at the start of a LIKE pattern that forces a full table scan because the database can't determine where to start in the sorted index structure."
+      },
+      {
+        "term": "Inverted index",
+        "definition": "A data structure mapping each term to the list of documents containing it \u2014 the foundation of all search engines, enabling fast keyword lookup regardless of where the term appears in the text."
+      },
+      {
+        "term": "Full-text search",
+        "definition": "A search technique using an inverted index to find documents containing specified keywords anywhere in the text \u2014 handles stemming, relevance ranking, and phrase matching that LIKE can never do."
+      },
+      {
+        "term": "tsvector",
+        "definition": "PostgreSQL's internal representation of a document as a sorted list of lexemes (normalized word forms), used with a GIN index to enable efficient full-text search without an external engine."
+      }
+    ],
+    "summary": "**The Problem:** A leading wildcard (`LIKE '%engineer%'`) defeats B-tree indexes because the database cannot determine where to start looking in a sorted structure. It must scan every row \u2014 O(n) regardless of the index.\n\n**The Fix:**\n1. **Elasticsearch / OpenSearch**: dedicate a search service with an inverted index \u2014 built exactly for keyword search across millions of documents\n2. **PostgreSQL full-text search**: `tsvector`/`tsquery` with a GIN index supports efficient full-text search within PostgreSQL\n3. **Architecture**: sync job listings to Elasticsearch asynchronously; the API queries Elasticsearch for search, PostgreSQL for everything else\n\n**Concepts Explained:**\n- **B-tree index**: Imagine an alphabetical phone book. `LIKE 'Smith%'` works \u2014 open to 'S', scan forward. `LIKE '%smith%'` doesn't \u2014 the word could be anywhere in the entry. The database must read every row.\n- **Leading wildcard**: The `%` at the start says 'anything can precede this.' There's no way to use a sorted structure to find this efficiently. The query planner ignores the index and does a sequential scan.\n- **Inverted index**: Maps each word to the documents containing it. `engineer` \u2192 [doc 42, doc 1337, doc 8891]. Looking up `engineer` takes microseconds regardless of corpus size. This is what Elasticsearch and PostgreSQL full-text search use.\n- **Full-text search**: Also handles stemming (engineer \u2192 engineering), synonyms, ranking by relevance, and phrase matching \u2014 things LIKE can never do. This is the right tool for any user-facing search.\n- **tsvector**: `to_tsvector('Software Engineer at Acme')` \u2192 `'acm':4 'engin':2 'softwar':1`. Combined with a GIN index, `tsquery` lookups are O(log n) even on millions of rows.\n\n**Explore Further:**\n- How inverted indexes work (the data structure behind Elasticsearch)\n- PostgreSQL `tsvector`, `tsquery`, and GIN indexes\n- When to use Elasticsearch vs database full-text search"
+  },
+  {
+    "id": "hard-005",
+    "title": "The Notification System That Takes 40 Minutes",
+    "description": "A SaaS platform needs to send email notifications to all users when a new feature is released. With 2 million users, the notification job takes 40 minutes to complete. It runs as a single background job that loops through all users and calls an email API for each one. Users at the end of the alphabet get the notification nearly an hour after users at the start. How do you redesign this to send 2 million emails in under 5 minutes?",
+    "code_snippet": "def send_release_notification(feature_id):\n    users = db.query('SELECT * FROM users WHERE notifications_enabled = true')\n    for user in users:  # 2 million iterations\n        email_api.send(user.email, render_template(feature_id, user))\n        time.sleep(0.05)  # avoid rate limiting",
+    "canonical_answer": "The system is single-threaded and sequential. The fix requires parallelism through worker queues: split the user list into batches, push each batch as a job onto a queue (RabbitMQ, SQS, Celery), and have a pool of workers process batches concurrently. Each worker handles ~1000 users. With 50 workers, 2M emails complete in roughly the time it takes one worker to send 40,000 emails.",
+    "accepted_answers": [
+      "parallel workers",
+      "message queue with worker pool",
+      "batch processing",
+      "celery workers",
+      "fan out to queue",
+      "distribute work across multiple workers",
+      "SQS with lambda workers"
+    ],
+    "hints": [
+      "2M emails, one worker, sequential sends. What's the obvious throughput ceiling?",
+      "What if 100 workers each handled 20,000 emails at the same time?",
+      "Push user batches to a queue (SQS/Celery) and process with a worker pool."
+    ],
+    "difficulty": "hard",
+    "tags": [
+      "message-queue",
+      "worker-pool",
+      "batch-processing",
+      "parallelism",
+      "scalability"
+    ],
+    "language": "system-design",
+    "concepts": [
+      {
+        "term": "Worker pool",
+        "definition": "A fixed number of concurrent worker processes that pull tasks from a queue and execute them in parallel \u2014 multiplying total throughput proportionally to the number of workers."
+      },
+      {
+        "term": "Task queue",
+        "definition": "A system (Celery, SQS, RabbitMQ) that holds jobs to be processed, allowing producers to enqueue work and consumers to process it at their own pace with built-in retry logic."
+      },
+      {
+        "term": "Fan-out",
+        "definition": "Distributing one large sequential task into many parallel sub-tasks, each handling a subset \u2014 turning an O(n) sequential job into an O(n/workers) parallel job."
+      },
+      {
+        "term": "Backpressure",
+        "definition": "The mechanism by which a queue slows producers when consumers can't keep up \u2014 prevents workers from being overwhelmed when job arrival rate exceeds processing capacity."
+      }
+    ],
+    "summary": "**The Problem:** Sequential processing with a rate-limit sleep means throughput is capped at ~20 emails/second. 2 million emails at 20/sec = 100,000 seconds. The single-threaded loop is the bottleneck.\n\n**The Fix \u2014 Fan-out with Worker Pool:**\n1. **Batch the users**: split into chunks of 1,000\n2. **Enqueue batches**: push each batch as a job to a queue (SQS, RabbitMQ, Celery)\n3. **Worker pool**: spin up 50-100 workers, each processing one batch concurrently\n4. **Result**: 2M \u00f7 100 workers = 20,000 per worker. At 20 emails/sec per worker = ~17 minutes. Add more workers to go faster.\n\n**Concepts Explained:**\n- **Worker pool**: The key insight is that email sending is I/O-bound \u2014 each call waits for the API to respond. 100 workers can each wait simultaneously, giving 100\u00d7 the throughput. Workers are cheap; sequential waiting is expensive.\n- **Task queue**: Celery (backed by Redis/RabbitMQ) or SQS lets you enqueue 2,000 batches in seconds and have workers pull and process them independently. The queue absorbs spikes and provides retry logic.\n- **Fan-out**: The notification job becomes a dispatcher: load user IDs, split into batches, enqueue. Workers do the actual sending. The dispatcher finishes in seconds; workers fan out the work.\n- **Celery**: A battle-tested Python solution. `@celery.task def send_batch(user_ids): ...` and `send_batch.delay(ids)` is all you need to go distributed. Add workers with `celery worker -c 50`.\n- **Backpressure**: With 2,000 batches in the queue and 100 workers, workers process at their natural rate. If workers fall behind (email API slow), jobs queue up rather than crashing. The queue absorbs the spike.\n\n**Explore Further:**\n- Celery with Redis/RabbitMQ for distributed task queues\n- AWS SES + SQS for scalable email fan-out\n- Backpressure: what happens when workers fall behind the queue"
+  },
+  {
+    "id": "hard-006",
+    "title": "The Ride-Sharing App Whose DB Melts at Rush Hour",
+    "description": "A ride-sharing app updates each driver's GPS location every 5 seconds. With 50,000 active drivers at rush hour, the system performs 600,000 database writes per minute. The PostgreSQL database CPU hits 100%, write latency spikes to 3 seconds, and the rider-facing map starts showing stale or frozen driver positions. Adding more app servers makes the problem worse. What is the architectural problem and how do you fix it?",
+    "code_snippet": null,
+    "canonical_answer": "Storing high-frequency location updates directly in a relational database is the wrong tool for this workload. 600K writes/minute is a time-series/ephemeral data problem, not a relational one. The fix is to use Redis (in-memory store) as the primary location store with a geospatial index (GEOADD/GEORADIUS). Location updates are written to Redis in microseconds. PostgreSQL is only written to for persistent records (trip history) at much lower frequency.",
+    "accepted_answers": [
+      "use redis for location data",
+      "in-memory store for high frequency writes",
+      "wrong database for this workload",
+      "redis geospatial index",
+      "separate ephemeral from persistent data",
+      "time-series data needs different storage"
+    ],
+    "hints": [
+      "You only need the current driver location, not history. Does that need ACID and durability?",
+      "600K writes/min to a relational DB. What storage handles sub-millisecond ephemeral writes?",
+      "Store locations in Redis with GEOADD. Persist to PostgreSQL async every 30s."
+    ],
+    "difficulty": "hard",
+    "tags": [
+      "redis",
+      "geospatial",
+      "write-throughput",
+      "in-memory",
+      "data-modeling"
+    ],
+    "language": "system-design",
+    "concepts": [
+      {
+        "term": "Redis GEOADD",
+        "definition": "A Redis command storing latitude/longitude coordinates with microsecond write latency, supporting radius queries via GEORADIUS \u2014 purpose-built for high-frequency geospatial updates."
+      },
+      {
+        "term": "Polyglot persistence",
+        "definition": "Using different database technologies for different data access patterns within the same system \u2014 e.g., Redis for ephemeral high-frequency writes, PostgreSQL for durable relational records."
+      },
+      {
+        "term": "Ephemeral data",
+        "definition": "Data that is only useful for a short time (like current GPS coordinates) and doesn't need ACID durability \u2014 ideal for in-memory stores where speed matters more than persistence."
+      },
+      {
+        "term": "Write-ahead log (WAL)",
+        "definition": "PostgreSQL's durability mechanism that logs every change before writing to disk \u2014 becomes a throughput bottleneck at very high write rates because every insert requires a disk flush."
+      },
+      {
+        "term": "Write throughput ceiling",
+        "definition": "The maximum write operations a storage system can sustain \u2014 relational databases trade throughput for ACID guarantees, while Redis trades durability for sub-millisecond in-memory speed."
+      }
+    ],
+    "summary": "**The Problem:** PostgreSQL is durable and ACID-compliant \u2014 properties that are expensive and unnecessary for ephemeral GPS coordinates. High-frequency writes saturated the write-ahead log and I/O subsystem.\n\n**The Fix:**\n1. **Redis GEOADD**: store current driver positions in Redis using its native geospatial commands. Microsecond write latency, supports `GEORADIUS` queries for 'drivers near rider'\n2. **Async persistence**: batch-write location history to PostgreSQL every 30s for trip reconstruction\n3. **Result**: app servers write to Redis; PostgreSQL only handles trip records and user data\n\n**Concepts Explained:**\n- **Redis GEOADD**: `GEOADD drivers 40.7128 -74.0060 driver:42` stores the position. `GEORADIUS drivers 40.71 -74.00 1 km` returns all drivers within 1km. Entire round-trip under 1ms.\n- **Polyglot persistence**: The key insight is that 'driver current location' and 'trip history' have completely different requirements. Current location: high-frequency writes, no durability needed, must be fast. Trip history: low-frequency writes, must be durable, supports analytics. Different tools serve each need best.\n- **Ephemeral data**: If Redis restarts and loses 5 seconds of location data, no business harm is done \u2014 drivers will send another update immediately. Contrast with order records, which must survive any failure.\n- **Write-ahead log (WAL)**: Every PostgreSQL INSERT generates WAL entries that must be flushed to disk before acknowledgement. At 600K writes/min, this I/O becomes the ceiling. Redis skips this entirely by default.\n- **Write throughput**: Redis can handle 1M+ writes/second on a single instance because it operates in memory and uses a single-threaded event loop. No disk I/O, no locking, no transaction overhead.\n\n**Explore Further:**\n- Redis Geo commands: GEOADD, GEODIST, GEORADIUS\n- Uber's H3 geospatial indexing library\n- When to use Redis vs PostgreSQL: the tradeoff between durability and throughput"
+  },
+  {
+    "id": "hard-007",
+    "title": "The Analytics Dashboard That Never Loads",
+    "description": "A SaaS product has an analytics dashboard showing metrics like daily active users, event counts, and funnel conversion rates. The events table has 2 billion rows. Every time the dashboard loads, it runs aggregate queries (COUNT, SUM, GROUP BY) directly on this table. Queries take 45-90 seconds. Adding indexes didn't help for aggregates. Users have stopped using the dashboard. How do you fix this?",
+    "code_snippet": "-- Dashboard query running on 2B row table\nSELECT DATE(created_at), COUNT(*), event_type\nFROM events\nWHERE user_id = ? AND created_at > NOW() - INTERVAL '90 days'\nGROUP BY DATE(created_at), event_type\nORDER BY DATE(created_at);",
+    "canonical_answer": "Running real-time aggregate queries over 2 billion rows is the wrong approach. Indexes don't help aggregate scans because they still read large portions of the table. The fix is pre-aggregation: run a scheduled job (nightly or hourly) that computes and stores aggregate results in a summary table. Dashboard queries hit the tiny summary table, not the 2B row events table. For real-time analytics, a columnar data warehouse (BigQuery, Redshift, ClickHouse) is designed for fast aggregations over billions of rows.",
+    "accepted_answers": [
+      "pre-aggregation",
+      "summary table",
+      "materialized views",
+      "columnar database",
+      "data warehouse",
+      "clickhouse or bigquery",
+      "olap not oltp",
+      "aggregate on schedule not on demand"
+    ],
+    "hints": [
+      "The same aggregates recompute on every load. Does last Tuesday's DAU count ever change?",
+      "What if aggregate results were stored in a small summary table and refreshed periodically?",
+      "Pre-aggregate into a summary table, or use a columnar DB like ClickHouse or BigQuery."
+    ],
+    "difficulty": "hard",
+    "tags": [
+      "pre-aggregation",
+      "OLAP",
+      "data-warehouse",
+      "materialized-views",
+      "analytics"
+    ],
+    "language": "system-design",
+    "concepts": [
+      {
+        "term": "Pre-aggregation",
+        "definition": "Computing and storing aggregate values (sums, counts) in advance in a summary table \u2014 dashboard queries read pre-computed results in milliseconds instead of scanning billions of rows on demand."
+      },
+      {
+        "term": "Materialized view",
+        "definition": "A database object that stores a query's result physically and can be refreshed periodically \u2014 PostgreSQL's built-in mechanism for pre-aggregation without a separate ETL job."
+      },
+      {
+        "term": "OLAP",
+        "definition": "Online Analytical Processing \u2014 workloads characterized by aggregations across large datasets, requiring columnar storage or pre-aggregation rather than the row-oriented storage OLTP databases use."
+      },
+      {
+        "term": "Columnar storage",
+        "definition": "A database format that stores each column separately on disk \u2014 enables fast aggregations by reading only the columns involved in a query, skipping all irrelevant data."
+      },
+      {
+        "term": "OLTP",
+        "definition": "Online Transaction Processing \u2014 workloads with frequent small reads and writes of individual rows; PostgreSQL excels here but is the wrong tool for analytical aggregations over billions of rows."
+      }
+    ],
+    "summary": "**The Problem:** Real-time aggregate queries over 2 billion rows require full or partial table scans regardless of indexes. OLTP databases are not optimized for analytical workloads.\n\n**The Fix \u2014 Two Approaches:**\n1. **Pre-aggregation**: a scheduled job runs aggregates hourly/nightly and writes results to a `daily_metrics` summary table. Dashboard queries take <10ms.\n2. **OLAP database (ClickHouse, BigQuery, Redshift)**: columnar storage designed for fast aggregations. Events are streamed there asynchronously; PostgreSQL remains the OLTP store.\n\n**Concepts Explained:**\n- **Pre-aggregation**: Last Tuesday's DAU never changes. There's no need to recompute it from 2B rows every time the dashboard loads. A nightly job: `INSERT INTO daily_metrics SELECT DATE(created_at), COUNT(DISTINCT user_id) FROM events GROUP BY 1` runs once and stores the result permanently. Dashboard queries hit the 365-row summary table.\n- **Materialized view**: PostgreSQL's `CREATE MATERIALIZED VIEW` stores a query's result on disk. `REFRESH MATERIALIZED VIEW CONCURRENTLY` updates it without blocking reads. For hourly metrics, this is often the simplest solution.\n- **OLAP**: ClickHouse can aggregate 2B rows in under a second because it reads only the columns involved in the query and uses vectorized execution optimized for bulk scans. PostgreSQL reads entire rows even for single-column aggregations.\n- **Columnar storage**: Row-oriented storage (PostgreSQL): each row is stored together. To count event_type, you must read every field in every row. Columnar storage: event_type is stored as one contiguous block. COUNT(*) reads only that block.\n- **OLTP**: PostgreSQL's strengths \u2014 ACID transactions, row-level locking, complex JOINs \u2014 are largely irrelevant for analytics. Using the right tool means not fighting the database's design.\n\n**Explore Further:**\n- ClickHouse architecture and why columnar storage is fast for aggregations\n- PostgreSQL materialized views and incremental refresh\n- The Lambda architecture: batch layer + speed layer for analytics"
+  },
+  {
+    "id": "hard-008",
+    "title": "The Auth Service That Became a Bottleneck",
+    "description": "A microservices platform has a central authentication service. Every API request across all services calls the auth service to validate the user's token before proceeding. At 50,000 requests/second, the auth service becomes the bottleneck \u2014 its latency climbs from 2ms to 200ms, cascading delays across every downstream service. The team has scaled the auth service horizontally to 20 instances. Latency is still high. Why didn't scaling help and what is the fix?",
+    "code_snippet": null,
+    "canonical_answer": "Every request making a synchronous network call to a central auth service creates a dependency that multiplies latency. Horizontal scaling helps throughput but not the fundamental synchronous call overhead. The fix is to switch to stateless JWT tokens: the token itself contains the claims (user ID, roles, expiry). Each service validates the token locally using a public key \u2014 no network call needed. Auth service is only called for token issuance and revocation, reducing its load by 99%.",
+    "accepted_answers": [
+      "stateless JWT tokens",
+      "validate token locally without network call",
+      "JWT with public key verification",
+      "remove synchronous auth call per request",
+      "stateless authentication",
+      "token contains claims no lookup needed"
+    ],
+    "hints": [
+      "Every request makes a network call to auth. Can that round-trip be eliminated entirely?",
+      "What if the token itself contained the user's identity and expiry \u2014 no lookup needed?",
+      "JWT + public key: each service verifies locally. Auth service load drops by 99%."
+    ],
+    "difficulty": "hard",
+    "tags": [
+      "JWT",
+      "stateless-auth",
+      "microservices",
+      "bottleneck",
+      "token-validation"
+    ],
+    "language": "system-design",
+    "concepts": [
+      {
+        "term": "JWT (JSON Web Token)",
+        "definition": "A compact self-contained token encoding claims (user ID, roles, expiry) signed with a private key \u2014 services verify it locally using the public key, eliminating the need for a central auth lookup."
+      },
+      {
+        "term": "Stateless authentication",
+        "definition": "An approach where all user info is embedded in the token itself \u2014 no server-side session lookup, each service verifies independently with a CPU operation taking under 1ms."
+      },
+      {
+        "term": "RS256 signing",
+        "definition": "Asymmetric JWT signing where the auth service signs with a private key and any service verifies with the public key \u2014 compromising a microservice doesn't expose the ability to forge tokens."
+      },
+      {
+        "term": "Token revocation",
+        "definition": "The challenge of invalidating JWTs before their natural expiry \u2014 since JWTs are self-verifying, immediate revocation requires a short TTL or a central Redis blocklist."
+      },
+      {
+        "term": "Synchronous dependency",
+        "definition": "A network call that every request must wait for before continuing \u2014 adding one to every API request multiplies latency across the entire system and creates a single point of failure."
+      }
+    ],
+    "summary": "**The Problem:** A central auth service receiving every API request creates an O(n) dependency \u2014 every request adds one more synchronous network call. Horizontal scaling reduces per-instance load but doesn't eliminate the latency of the network hop.\n\n**The Fix \u2014 Stateless JWT:**\n1. Auth service issues signed JWT tokens containing user ID, roles, and expiry\n2. Each microservice verifies the token locally using the auth service's public key (RSA/ECDSA)\n3. No network call needed per request \u2014 verification is CPU-only, <1ms\n4. Auth service is only called for login and token revocation\n\n**Concepts Explained:**\n- **JWT**: A three-part base64 token: `header.payload.signature`. The payload contains `{user_id: 42, roles: [admin], exp: 1711000000}`. The signature proves the auth service created it. Services verify the signature with a public key \u2014 a CPU operation taking microseconds.\n- **Stateless authentication**: Horizontal scaling doesn't help when the bottleneck is network latency. Stateless JWTs remove the bottleneck entirely \u2014 verification doesn't touch the auth service at all.\n- **RS256 signing**: The auth service holds the private key and signs tokens. All 20 microservices hold the public key and verify signatures. Compromising a microservice doesn't expose the ability to forge tokens (unlike symmetric HS256).\n- **Token revocation**: JWTs expire naturally (short TTL = 15min is common). For immediate revocation (user banned, password changed), you need a Redis blocklist: services check `GET revoked:{jti}` \u2014 one fast Redis lookup instead of a full auth service call.\n- **Synchronous dependency**: At 50K req/sec, even a 2ms auth call adds 100 CPU-seconds of waiting per second across the system. Eliminating it doesn't just fix the bottleneck \u2014 it removes an entire class of cascading failures.\n\n**Explore Further:**\n- JWT structure: header, payload, signature\n- RS256 vs HS256 signing: why asymmetric keys are better for microservices\n- Token revocation problem: JWTs can't be invalidated before expiry \u2014 solutions (short TTL, token blacklist)"
+  },
+  {
+    "id": "hard-009",
+    "title": "The File Upload That Always Times Out",
+    "description": "A document management platform allows users to upload large files (up to 5GB). The current flow sends the file to the backend API server, which then uploads it to S3. Files over 500MB frequently fail with timeout errors. The API server's memory spikes during large uploads. Even with increased timeout limits, uploads above 2GB fail. What is the architectural problem and how do you fix it?",
+    "code_snippet": null,
+    "canonical_answer": "Routing large file uploads through the backend server is the wrong pattern. The server acts as an unnecessary middleman \u2014 it buffers the entire file in memory, doubles the upload bandwidth usage, and times out under load. The fix is to use S3 presigned URLs: the backend generates a short-lived signed URL, returns it to the client, and the client uploads directly to S3. The backend never touches the file data. For very large files, S3 multipart upload splits the file into chunks that upload in parallel.",
+    "accepted_answers": [
+      "presigned URL",
+      "direct upload to S3",
+      "bypass backend for file data",
+      "S3 presigned URL",
+      "multipart upload",
+      "client uploads directly to S3",
+      "remove backend as middleman"
+    ],
+    "hints": [
+      "The backend receives the file then re-uploads to S3. Is that relay adding any value?",
+      "What would the client need to upload directly to S3 without going through your server?",
+      "Generate an S3 presigned URL \u2014 client uploads direct, backend only gets a callback."
+    ],
+    "difficulty": "hard",
+    "tags": [
+      "presigned-url",
+      "S3",
+      "file-upload",
+      "multipart",
+      "bandwidth"
+    ],
+    "language": "system-design",
+    "concepts": [
+      {
+        "term": "Presigned URL",
+        "definition": "A time-limited URL with embedded authentication credentials generated by the backend, allowing a client to upload directly to S3 without any server involvement in the data transfer."
+      },
+      {
+        "term": "Multipart upload",
+        "definition": "S3's mechanism for uploading large files as parallel chunks assembled server-side \u2014 enables parallelism, supports resumable uploads on failure, and bypasses S3's 5GB single-PUT limit."
+      },
+      {
+        "term": "Bandwidth amplification",
+        "definition": "When data travels over the network more times than necessary \u2014 routing uploads through the backend doubles bandwidth usage (client\u2192server, then server\u2192S3) and halves effective throughput."
+      },
+      {
+        "term": "S3 event notification",
+        "definition": "An AWS feature that triggers a Lambda or SQS message when an upload to S3 completes \u2014 lets the backend react to file arrivals without polling or being in the data transfer path."
+      }
+    ],
+    "summary": "**The Problem:** The backend server acted as a proxy for file uploads \u2014 receiving the full file, buffering it in memory, and re-uploading to S3. This doubled bandwidth, exhausted server memory, and hit timeout limits.\n\n**The Fix \u2014 Direct S3 Upload:**\n1. **Presigned URL**: backend generates a short-lived S3 presigned URL (valid for 15 min) and returns it to the client\n2. **Client uploads directly to S3**: no backend involvement for file data\n3. **Multipart upload**: for files >100MB, S3 multipart splits the file into chunks, uploads in parallel, and supports resume on failure\n4. Backend receives only a completion callback (S3 event notification)\n\n**Concepts Explained:**\n- **Presigned URL**: The backend calls `s3.generate_presigned_url('put_object', Params={'Bucket': ..., 'Key': ...}, ExpiresIn=900)`. The client gets back a URL and uploads directly to S3 using a PUT request. The backend never sees the bytes.\n- **Multipart upload**: Split a 5GB file into 50 \u00d7 100MB chunks. Upload all 50 in parallel. S3 assembles them server-side. Benefits: parallelism (faster), resumability (if chunk 23 fails, retry only chunk 23), and it avoids S3's 5GB single-PUT limit.\n- **Bandwidth amplification**: With the old architecture, the user's 5GB upload first travels client\u2192server (5GB), then server\u2192S3 (another 5GB). 10GB of network traffic for a 5GB file. The presigned URL approach uses exactly 5GB.\n- **S3 event notification**: Configure S3 to send an event to SQS or trigger a Lambda when the upload completes. The backend can then update the database, trigger processing, and send confirmation \u2014 without polling S3.\n- **Server memory buffering**: A Node.js or Python backend that reads the entire file before forwarding it will allocate a 5GB buffer. With 10 concurrent uploads, that's 50GB of RAM. The server crashes long before that.\n\n**Explore Further:**\n- AWS S3 presigned URLs and how signing works\n- S3 multipart upload API\n- Resumable uploads with the TUS protocol as an open standard"
+  },
+  {
+    "id": "hard-010",
+    "title": "The Deployment That Took Down Production for 2 Hours",
+    "description": "A startup deploys a new version of their API every Friday. Deployments consistently cause 2-3 minutes of downtime as the old containers stop and new ones start. Last Friday, a bad deploy caused 2 hours of downtime \u2014 the new version had a bug and by the time the team rolled back, hundreds of users had churned. The startup deploys to a single environment. There is no staging. What deployment architecture would have prevented both the regular downtime and the bad deploy incident?",
+    "code_snippet": null,
+    "canonical_answer": "Two problems need separate fixes. The routine downtime requires a zero-downtime deployment strategy: blue/green deployment (run old and new versions simultaneously, switch traffic atomically) or rolling deployment (replace instances gradually). The bad deploy incident requires: a staging environment to catch bugs before production, and a canary deployment strategy where the new version serves 5% of traffic first, with automatic rollback if error rates spike.",
+    "accepted_answers": [
+      "blue green deployment",
+      "canary deployment",
+      "rolling deployment",
+      "staging environment",
+      "gradual traffic shift",
+      "automatic rollback on error rate",
+      "health checks before traffic switch"
+    ],
+    "hints": [
+      "Two separate problems: routine downtime and bad-deploy blast radius. Solve them separately.",
+      "What strategy runs old and new versions simultaneously and only switches when healthy?",
+      "Blue/green for zero downtime. Canary (5% traffic first) to catch bad deploys early."
+    ],
+    "difficulty": "hard",
+    "tags": [
+      "deployment",
+      "blue-green",
+      "canary",
+      "zero-downtime",
+      "rollback",
+      "staging"
+    ],
+    "language": "system-design",
+    "concepts": [
+      {
+        "term": "Blue/green deployment",
+        "definition": "A strategy running two identical environments simultaneously \u2014 the load balancer switches all traffic from old (blue) to new (green) atomically, enabling instant rollback by switching back."
+      },
+      {
+        "term": "Canary deployment",
+        "definition": "A strategy routing a small percentage (e.g., 5%) of traffic to the new version first \u2014 if error rates stay low, expand to 100%; otherwise roll back before most users are affected."
+      },
+      {
+        "term": "Staging environment",
+        "definition": "A production-mirror environment where every change is validated before reaching real users \u2014 catches environment-specific bugs, config mismatches, and schema issues that unit tests can't find."
+      },
+      {
+        "term": "Automatic rollback",
+        "definition": "Restoring the previous version automatically when error rates or latency exceed a defined threshold \u2014 limits blast radius without waiting for an on-call engineer to manually intervene."
+      }
+    ],
+    "summary": "**Two Problems, Two Fixes:**\n\n**Problem 1 \u2014 Routine Downtime:**\n- **Blue/Green deployment**: run two identical environments. New version deploys to 'green' while 'blue' serves traffic. Switch the load balancer to green only when health checks pass. Zero downtime, instant rollback by switching back.\n- **Rolling deployment**: replace instances one at a time. At least one instance always serves traffic.\n\n**Problem 2 \u2014 Bad Deploy Blast Radius:**\n- **Canary deployment**: route 5% of traffic to the new version. Monitor error rates and latency. Auto-rollback if metrics degrade. Expand to 100% only when stable.\n- **Staging environment**: a production-mirror environment where every deploy runs before touching production.\n\n**Concepts Explained:**\n- **Blue/green deployment**: Two identical stacks (blue = current, green = new). Deploy to green, run health checks, then flip the load balancer in one atomic step. Zero downtime. Rollback = flip the load balancer back. Cost: you need double the infrastructure during the switch.\n- **Canary deployment**: Named after the canary in a coal mine \u2014 send a small percentage of real traffic to the new version and monitor. If the canary survives (error rate stays low), expand. The 2-hour incident would have been 6 minutes of 5% of users seeing errors, not 2 hours of 100%.\n- **Rolling deployment**: Kubernetes `RollingUpdate` is the default. Kubernetes replaces pods one at a time, waiting for each to pass readiness checks before proceeding. Simpler than blue/green but rollback requires another rolling update.\n- **Staging environment**: The bad deploy would have crashed staging first. Staging catches bugs that unit tests can't: environment-specific configs, database schema mismatches, third-party API changes. It's not optional.\n- **Automatic rollback**: CloudWatch Alarms + CodeDeploy, or Kubernetes with a custom health check script. Define what 'healthy' means (error rate < 1%, p99 latency < 500ms) and let the system roll back without human intervention.\n\n**Explore Further:**\n- Kubernetes deployment strategies: RollingUpdate, Blue/Green with ingress\n- AWS CodeDeploy canary and linear deployment configurations\n- Feature flags (LaunchDarkly) as a complement to deployment strategies"
+  }
+]
