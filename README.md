@@ -129,6 +129,11 @@ the orchestrator should not pass that blindly into the hint skill.
 
 # potential problems to solve
 
+1. concurrency issues, need to refactor to asyncanthropic() in the future
+2. manual refresh link, to reset the session of today: https://bugle.today/?reset=bugle-admin-2026
+3. implement google analytics for views, requests and sessions
+
+
 ## State management
 - where session state lives
 - how long it expires
