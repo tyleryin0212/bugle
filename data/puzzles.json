@@ -26,11 +26,11 @@
     "language": "python",
     "concepts": [
       {
-        "term": "-O flag",
+        "term": "Python Optimization Mode",
         "definition": "Python's optimization flag that strips all assert statements at runtime, silently disabling any guards written with assert."
       },
       {
-        "term": "__debug__",
+        "term": "Debug Mode Constant",
         "definition": "Python's built-in constant that is True normally but False when -O is used \u2014 all assert statements are effectively gated on this."
       },
       {
@@ -71,7 +71,7 @@
         "definition": "A single character used by NumPy/pandas to categorize data types \u2014 'O' (object) covers strings, categories, and arbitrary Python objects, making it a catch-all that needs further filtering."
       },
       {
-        "term": "CategoricalDtype",
+        "term": "Specialized Object Dtype",
         "definition": "A pandas dtype for columns with a fixed set of possible values; reports kind='O' internally but must never be treated as a plain string type."
       },
       {
@@ -149,7 +149,7 @@
     "language": "python",
     "concepts": [
       {
-        "term": "None guard",
+        "term": "Boundary Input Validation",
         "definition": "An explicit check for None at the top of a function that raises immediately, instead of letting None propagate through processing and fail in a confusing unrelated location."
       },
       {
@@ -231,7 +231,7 @@
     "language": "python",
     "concepts": [
       {
-        "term": "os.pathsep",
+        "term": "Path Separator Constant",
         "definition": "Python's platform-aware PATH entry separator: ':' on Unix/macOS, ';' on Windows \u2014 hardcoding ':' works locally but silently breaks on other platforms."
       },
       {
@@ -395,7 +395,7 @@
     "language": "python",
     "concepts": [
       {
-        "term": "Implicit None return",
+        "term": "Unintended Default Return",
         "definition": "Python returns None from any function that reaches its end without a return statement \u2014 no warning is raised, making this a silent bug that only surfaces as wrong behavior downstream."
       },
       {
@@ -799,11 +799,11 @@
     "language": "system-design",
     "concepts": [
       {
-        "term": "JWT (JSON Web Token)",
+        "term": "Token-Based Authentication",
         "definition": "A compact self-contained token encoding claims (user ID, roles, expiry) signed with a private key \u2014 services verify it locally using the public key, eliminating the need for a central auth lookup."
       },
       {
-        "term": "Stateless authentication",
+        "term": "Decentralized Token Verification",
         "definition": "An approach where all user info is embedded in the token itself \u2014 no server-side session lookup, each service verifies independently with a CPU operation taking under 1ms."
       },
       {
