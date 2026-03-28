@@ -74,26 +74,33 @@ Example (easy-001):
 
 Concepts are **vocabulary cards** shown during the session. They are a glossary, not a hint system.
 
+### Core rule
+Concepts explain terms that appear **in the problem description** that a user might not know. They are there to help the user understand the problem, not to teach them the solution.
+
 ### What to include
-- Terms that appear in the problem description that a user might not know
-- Background CS/systems knowledge needed to understand the problem
-- General principles at play (e.g., fail-fast, denylist validation, synchronous dependency)
+- Technical or domain-specific words that appear in the `description` field
+- Terms a non-expert might encounter while reading the problem and not recognize
+- Examples: "microservices", "latency", "horizontal scaling", "authentication token", "assert statement", "dtype"
 
 ### What NOT to include
-- Terms that name the solution directly (e.g., if JWT is the answer, don't include "JWT")
-- Terms that are synonyms for the correct answer
-- Anything a user could read and immediately solve the puzzle
+- Terms that name the solution (e.g., if JWT is the answer, don't include "JWT")
+- Complex solution-specific concepts that don't appear in the description
+- Abstract principles not referenced in the problem (e.g., "fail-fast", "denylist validation") unless those exact words appear in the description
+- Anything a user could read and immediately know the answer
 
 ### Rule of thumb
-Ask: "Does seeing this term on a card tell the user the answer?" If yes, replace it with a more general term or remove it.
+1. Read the `description` field
+2. Pick 3–5 words/phrases a reader might not know
+3. Write a plain 1–2 sentence definition for each
+4. Ask: "Does this term appear in the description?" If no, don't include it
+5. Ask: "Does knowing this term tell the user the answer?" If yes, remove it
 
 ### Good examples
-| Problem | Bad Term (too revealing) | Good Term (educational) |
+| Problem | Bad Concept (not in description / reveals answer) | Good Concept (in description, educational) |
 |---|---|---|
-| Auth bottleneck fixed by JWT | "JWT (JSON Web Token)" | "Token-Based Authentication" |
-| Bug caused by os.pathsep | "os.pathsep" | "Path Separator Constant" |
-| assert stripped by -O | "-O flag" | "Python Optimization Mode" |
-| Missing None check | "None guard" | "Boundary Input Validation" |
+| Auth bottleneck fixed by JWT | "JWT (JSON Web Token)" | "Authentication token", "Latency", "Horizontal scaling" |
+| Bug caused by os.pathsep | "Path Separator Constant" (too abstract) | "PATH environment variable", "os.pathsep" only if mentioned in description |
+| assert stripped by -O | "Fail-fast principle" (not in description) | "assert statement", "Optimization flag (-O)" |
 
 ### Format
 Each concept has:
