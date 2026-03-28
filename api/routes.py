@@ -7,6 +7,12 @@ from session.session_service import SessionService
 
 router = APIRouter()
 
+
+@router.get("/health")
+def health():
+    return {"status": "ok"}
+
+
 # shared service instances
 _puzzle_service = PuzzleService()
 _session_service = SessionService()

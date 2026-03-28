@@ -1,4 +1,3 @@
-import json
 from pydantic import BaseModel, Field
 import anthropic
 
@@ -77,17 +76,24 @@ def evaluate_answer(
         max_tokens=256,
         system=system_prompt,
         messages=conversation_history,
+        tools=[{
+            "name": "evaluate",
+            "description": "Submit the evaluation result",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "status": {"type": "string", "enum": ["solved", "attempting"]},
+                    "hint_index": {"type": "integer"},
+                    "reply": {"type": "string"},
+                },
+                "required": ["status", "hint_index", "reply"],
+            },
+        }],
+        tool_choice={"type": "tool", "name": "evaluate"},
     )
 
-    raw = response.content[0].text.strip()
-    # strip markdown code fences if the model wrapped the JSON
-    if raw.startswith("```"):
-        raw = raw.split("```")[1]
-        if raw.startswith("json"):
-            raw = raw[4:]
-        raw = raw.strip()
-    try:
-        data = json.loads(raw)
-        return AnswerEvaluation(**data)
-    except (json.JSONDecodeError, KeyError, ValueError):
-        return AnswerEvaluation(hint_index=-1, reply=raw, status="attempting")
+    for block in response.content:
+        if block.type == "tool_use" and block.name == "evaluate":
+            return AnswerEvaluation(**block.input)
+
+    return AnswerEvaluation(hint_index=-1, reply="I couldn't evaluate that. Try rephrasing?", status="attempting")
