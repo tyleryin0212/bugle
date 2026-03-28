@@ -8,3 +8,7 @@ class StartSessionRequest(BaseModel):
 
 class SendMessageRequest(BaseModel):
     message: str = Field(max_length=500)
+
+
+class FeedbackRequest(BaseModel):
+    message: str = Field(max_length=2000)

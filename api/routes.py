@@ -1,5 +1,7 @@
 from fastapi import APIRouter, HTTPException
-from .models import StartSessionRequest, SendMessageRequest
+from datetime import datetime, timezone
+from pathlib import Path
+from .models import StartSessionRequest, SendMessageRequest, FeedbackRequest
 from orchestrator.orchestrator_service import OrchestratorService
 from orchestrator.models import OrchestratorResponse
 from puzzle.puzzle_service import PuzzleService
@@ -8,9 +10,20 @@ from session.session_service import SessionService
 router = APIRouter()
 
 
+_FEEDBACK_LOG = Path(__file__).parent.parent / "feedback.log"
+
+
 @router.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@router.post("/feedback")
+def submit_feedback(body: FeedbackRequest):
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    with open(_FEEDBACK_LOG, "a") as f:
+        f.write(f"[{timestamp}]\n{body.message}\n---\n")
+    return {"status": "received"}
 
 
 # shared service instances
