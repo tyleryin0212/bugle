@@ -799,16 +799,16 @@
     "language": "system-design",
     "concepts": [
       {
-        "term": "Token-Based Authentication",
-        "definition": "A compact self-contained token encoding claims (user ID, roles, expiry) signed with a private key \u2014 services verify it locally using the public key, eliminating the need for a central auth lookup."
+        "term": "Authentication Architecture",
+        "definition": "The design choice between session-based auth (central lookup per request) and stateless auth (self-contained token verified locally) \u2014 the former creates a synchronous bottleneck; the latter eliminates it."
       },
       {
-        "term": "Decentralized Token Verification",
-        "definition": "An approach where all user info is embedded in the token itself \u2014 no server-side session lookup, each service verifies independently with a CPU operation taking under 1ms."
+        "term": "Token Verification",
+        "definition": "The process by which a service validates that a token is authentic and unexpired \u2014 can be done via a central network call (creates dependency) or locally using cryptographic signatures (no network needed)."
       },
       {
-        "term": "RS256 signing",
-        "definition": "Asymmetric JWT signing where the auth service signs with a private key and any service verifies with the public key \u2014 compromising a microservice doesn't expose the ability to forge tokens."
+        "term": "Asymmetric Signing",
+        "definition": "A cryptographic approach where one party signs with a private key and any other party verifies with a public key \u2014 compromising a verifier doesn't expose the ability to forge new tokens."
       },
       {
         "term": "Token revocation",
